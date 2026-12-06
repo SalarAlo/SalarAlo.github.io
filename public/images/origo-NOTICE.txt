@@ -1,0 +1,6 @@
+Copyright 2026 Salar Alo
+Origo Engine — https://github.com/SalarAlo/origo
+
+Redistributions (source or binary) must retain this NOTICE
+and prominently credit “Salar Alo — Origo Engine” in the
+product’s documentation, “About” dialog, or equivalent.

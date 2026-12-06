@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://salaralo.com/sitemap.xml
