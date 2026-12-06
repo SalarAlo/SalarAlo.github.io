@@ -1,7 +1,9 @@
 import { symbols, type ParticleSymbol } from './particle-symbols'
+import { sculptureTarget } from './sculpture-models'
 
 const resolution = 360
 type Point = [number, number]
+type Target = [number, number, number?]
 
 function random(index: number) {
   let hash = Math.imul(index + 11, 0x45d9f3b)
@@ -22,14 +24,14 @@ export function symbolDepths(sphereCount: number, symbolCount: number) {
   return depths
 }
 
-function rasterize(symbol: ParticleSymbol) {
+function rasterize(paths: readonly string[]) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = resolution
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) throw new Error('Particle symbol sampling needs a 2D canvas.')
 
   context.scale(resolution / 100, resolution / 100)
-  for (const path of symbols[symbol]) context.fill(new Path2D(path), 'evenodd')
+  for (const path of paths) context.fill(new Path2D(path), 'evenodd')
   const rgba = context.getImageData(0, 0, resolution, resolution).data
   const inside = new Uint8Array(resolution * resolution)
   let area = 0
@@ -48,8 +50,10 @@ function rasterize(symbol: ParticleSymbol) {
   return { inside, area }
 }
 
-export function sampleSymbol(symbol: ParticleSymbol, count: number): Point[] {
-  const { inside, area } = rasterize(symbol)
+export function sampleSymbol(symbol: ParticleSymbol, count: number): Target[] {
+  const source = symbols[symbol]
+  if (typeof source === 'string') return sculptureTarget(source, count)
+  const { inside, area } = rasterize(source)
   if (!area) throw new Error(`Particle symbol "${symbol}" has no filled area.`)
 
   // A mildly jittered hexagonal lattice gives even coverage without contour
@@ -91,10 +95,10 @@ export function sampleSymbol(symbol: ParticleSymbol, count: number): Point[] {
   return Array.from({ length: count }, (_, index) => best[Math.floor((index + 0.5) * best.length / count)])
 }
 
-export function matchSymbol(positions: Float32Array, points: Point[], time: number) {
+export function matchSymbol(positions: Float32Array, points: Target[], time: number, depths: Float32Array) {
   const count = positions.length / 3
   const source: Point[] = new Array(count)
-  const target = new Float32Array(count * 2)
+  const target = new Float32Array(count * 3)
   const angle = 0.19 + time * 0.095
   const s = Math.sin(angle)
   const c = Math.cos(angle)
@@ -113,7 +117,10 @@ export function matchSymbol(positions: Float32Array, points: Point[], time: numb
     from.sort((a, b) => source[a][axis] - source[b][axis])
     to.sort((a, b) => points[a][axis] - points[b][axis])
     if (from.length <= 6) {
-      from.forEach((index, i) => target.set(points[to[i]], index * 2))
+      from.forEach((index, i) => {
+        const [x, y, z] = points[to[i]]
+        target.set([x, y, z ?? depths[index]], index * 3)
+      })
       return
     }
 

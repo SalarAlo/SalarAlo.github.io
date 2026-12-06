@@ -12,7 +12,6 @@ export interface ArtworkInput {
   pointer: { x: number; y: number; allowed: boolean }
   impulse: { x: number; y: number; time: number }
   symbol: ParticleSymbol | null
-  grab: { x: number; y: number; dx: number; dy: number; held: boolean; active: boolean; id: number }
   hit: { x: number; y: number; radius: number }
   redraw: () => void
 }
@@ -49,7 +48,6 @@ export default function ParticleArtwork() {
     pointer: { x: 0, y: 0, allowed: false },
     impulse: { x: 0, y: 0, time: -Infinity },
     symbol: null,
-    grab: { x: 0, y: 0, dx: 0, dy: 0, held: false, active: false, id: 0 },
     hit: { x: 0, y: 0, radius: 0 },
     redraw: () => {},
   })
@@ -92,33 +90,23 @@ export default function ParticleArtwork() {
     if (!stage.current || !live || !visible) return
     const element = stage.current
     const controls = input.current
-    const { pointer, grab } = controls
+    const { pointer } = controls
     let press: { x: number; y: number; top: number; id: number } | null = null
 
     function move(event: PointerEvent) {
-      if (press?.id === event.pointerId && !reduced) {
-        const dx = event.clientX - press.x
-        const dy = event.clientY - press.y
-        const distance = Math.hypot(dx, dy)
-        if (grab.active || distance > 5) {
-          const limit = event.pointerType === 'touch' ? 56 : 92
-          const ratio = Math.min(1, limit / Math.max(distance, 1))
-          grab.active = true
-          grab.dx = dx * ratio
-          grab.dy = dy * ratio
-        }
+      if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+        press = null
       }
       if (event.pointerType === 'touch') return
       controls.symbol = hoveredSymbol(event.target)
-      pointer.allowed = event.target instanceof Node && element.contains(event.target)
+      pointer.allowed = event.buttons === 0 && event.target instanceof Node && element.contains(event.target)
       if (pointer.allowed) {
         const bounds = element.getBoundingClientRect()
         pointer.x = event.clientX - bounds.left
         pointer.y = event.clientY - bounds.top
       }
       const overArt = pointer.allowed && hitsArtwork(controls, pointer.x, pointer.y)
-      document.documentElement.toggleAttribute('data-art-pointer', grab.active || overArt)
-      document.documentElement.toggleAttribute('data-art-grab', grab.active)
+      document.documentElement.toggleAttribute('data-art-pointer', overArt)
     }
 
     function down(event: PointerEvent) {
@@ -128,24 +116,13 @@ export default function ParticleArtwork() {
       const y = event.clientY - bounds.top
       if (!hitsArtwork(controls, x, y)) return
       press = { x: event.clientX, y: event.clientY, top: bounds.top, id: event.pointerId }
-      grab.x = x
-      grab.y = y
-      grab.dx = grab.dy = 0
-      grab.held = true
-      grab.id++
+      pointer.allowed = false
     }
 
     function up(event: PointerEvent) {
       const start = press
       if (!start || start.id !== event.pointerId) return
       press = null
-      grab.held = false
-      if (grab.active) {
-        grab.active = false
-        pointer.allowed = false
-        document.documentElement.removeAttribute('data-art-grab')
-        return
-      }
       const bounds = element.getBoundingClientRect()
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10 || Math.abs(bounds.top - start.top) > 8) return
       const x = event.clientX - bounds.left
@@ -155,11 +132,9 @@ export default function ParticleArtwork() {
 
     function leave() {
       press = null
-      grab.held = grab.active = false
       pointer.allowed = false
       controls.symbol = null
       document.documentElement.removeAttribute('data-art-pointer')
-      document.documentElement.removeAttribute('data-art-grab')
     }
 
     function over(event: PointerEvent) {
@@ -170,7 +145,7 @@ export default function ParticleArtwork() {
       if (event.pointerType !== 'touch') controls.symbol = hoveredSymbol(event.relatedTarget)
       if (!(event.relatedTarget instanceof Node && element.contains(event.relatedTarget))) {
         pointer.allowed = false
-        if (!grab.active) document.documentElement.removeAttribute('data-art-pointer')
+        document.documentElement.removeAttribute('data-art-pointer')
       }
     }
 
@@ -193,7 +168,7 @@ export default function ParticleArtwork() {
       document.documentElement.removeEventListener('pointerleave', leave)
       window.removeEventListener('blur', leave)
     }
-  }, [live, visible, activate, reduced])
+  }, [live, visible, activate])
 
   return (
     <div className="art-slot-hero" data-particle-hero data-live={live} ref={stage}>

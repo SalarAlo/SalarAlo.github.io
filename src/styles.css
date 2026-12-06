@@ -144,7 +144,6 @@ button { font: inherit; }
 }
 .artwork-trigger:focus-visible { outline: 1px solid var(--muted); outline-offset: 0.3rem; }
 html[data-art-pointer] { cursor: pointer; }
-html[data-art-grab] { cursor: grabbing; }
 .about-layout, .writing-layout, .contact-layout, .experience-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

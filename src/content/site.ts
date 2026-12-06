@@ -100,7 +100,7 @@ interface Experience {
 
 export const experience: Experience[] = [
   { organization: 'Debeka', role: 'Working Student — Generative AI', date: 'Sep 2026 – Present', dateTime: '2026-09' },
-  { organization: 'University of Koblenz', role: 'Computer Science — Early Study Program' },
+  { organization: 'University of Koblenz', role: 'Computer Science — Early Study Program', date: 'Apr 2025 – Present', dateTime: '2025-04' },
   { organization: 'Abitur', role: 'Secondary education', date: 'Expected Mar 2027', dateTime: '2027-03' },
 ]
 

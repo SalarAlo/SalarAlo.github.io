@@ -1,7 +1,6 @@
 export const particleVertex = /* glsl */ `
-  attribute vec2 aSymbolFrom;
-  attribute vec2 aSymbolTo;
-  attribute float aSymbolDepth;
+  attribute vec3 aSymbolFrom;
+  attribute vec3 aSymbolTo;
   attribute float aSymbolFiller;
 
   uniform float uTime;
@@ -19,10 +18,24 @@ export const particleVertex = /* glsl */ `
   uniform float uTargetBlend;
   uniform float uSymbolRadius;
   uniform float uSymbolAngle;
-  uniform vec4 uGrab;
 
   varying float vOpacity;
   varying float vHeat;
+
+  vec2 withinCanvas(vec2 pixel, vec2 movement) {
+    float travel = length(movement);
+    if (travel < 0.001) return pixel;
+    vec2 direction = movement / travel;
+    vec2 room = mix(pixel, uViewport - pixel, step(vec2(0.0), direction)) - vec2(5.0);
+    vec2 toEdge = room / max(abs(direction), vec2(0.001));
+    float limit = max(0.0, min(toEdge.x, toEdge.y));
+    float softRange = limit * 0.36;
+    float freeRange = limit - softRange;
+    if (travel > freeRange) {
+      travel = freeRange + softRange * (1.0 - exp(-(travel - freeRange) / max(softRange, 0.001)));
+    }
+    return pixel + direction * travel;
+  }
 
   void main() {
     float longitude = 0.19 + uTime * 0.095;
@@ -36,8 +49,7 @@ export const particleVertex = /* glsl */ `
     float facing = smoothstep(-0.49, 0.64, p.z);
     float iconDepth = 0.0;
     if (uMorph > 0.0) {
-      vec2 destination = mix(aSymbolFrom, aSymbolTo, uTargetBlend);
-      vec3 icon = vec3(destination, aSymbolDepth);
+      vec3 icon = mix(aSymbolFrom, aSymbolTo, uTargetBlend);
       float yCos = cos(uSymbolAngle), ySin = sin(uSymbolAngle);
       icon = vec3(icon.x*yCos+icon.z*ySin, icon.y, icon.z*yCos-icon.x*ySin);
       float pitch = 0.14 + 0.045*sin(uSymbolAngle);
@@ -53,12 +65,6 @@ export const particleVertex = /* glsl */ `
       projected.z = mix(projected.z/projected.w, iconProjection.z/iconProjection.w, uMorph)*projected.w;
     }
 
-    if (dot(uGrab.zw, uGrab.zw) > 0.006) {
-      float reach = clamp(uRadius * 0.67, 45.0, 130.0);
-      float pull = 1.0 - smoothstep(0.0, reach, length(pixel - uGrab.xy));
-      pixel += uGrab.zw * pull * pull * 0.93;
-    }
-
     if (uHover > 0.003) {
       vec2 offset = pixel - uPointer;
       float d = length(offset);
@@ -72,12 +78,25 @@ export const particleVertex = /* glsl */ `
       vec2 source = uCenter + uPulse.xy*uRadius;
       vec2 offset = pixel - source;
       float d = length(offset);
-      float waveDistance = (uPulse.z + 0.012) * uRadius * 3.05;
       float width = clamp(uRadius*0.21, 12.0, 47.0);
-      ripple = (1.0 - smoothstep(0.16, 1.0, abs(d-waveDistance)/width))
-        * (1.0 - smoothstep(0.26, 0.84, uPulse.z));
-      if (uMotion < 0.5) ripple = (1.0 - smoothstep(0.0, width*2.0, d)) * 0.72;
-      pixel += offset / max(d, 7.0) * ripple * min(11.0, uRadius*0.095) * uMotion;
+      if (uMotion < 0.5) {
+        ripple = (1.0 - smoothstep(0.0, width*2.0, d)) * 0.72;
+      } else {
+        float angle = atan(offset.y, offset.x + 0.001);
+        float waveDistance = (uPulse.z + 0.012) * uRadius * 3.05;
+        float wobble = width * 0.13 * sin(angle*5.0 - uPulse.z*15.0) * smoothstep(0.0, 0.12, uPulse.z);
+        float phase = (d - waveDistance - wobble) / width;
+        float front = 1.0 - smoothstep(0.16, 1.0, abs(phase));
+        float echo = 0.32 * smoothstep(0.09, 0.18, uPulse.z)
+          * (1.0 - smoothstep(0.08, 0.76, abs(phase + 1.4)));
+        float decay = 1.0 - smoothstep(0.26, 0.84, uPulse.z);
+        ripple = (front + echo) * decay;
+        vec2 radial = offset / max(d, 7.0);
+        vec2 tangent = vec2(-radial.y, radial.x);
+        vec2 movement = radial * (front - echo) * min(13.0, uRadius*0.105)
+          + tangent * ripple * sin(angle*4.0 + uPulse.z*12.0) * 3.4;
+        pixel = withinCanvas(pixel, movement * decay);
+      }
     }
 
     projected.xy = (pixel / uViewport - 0.5) * vec2(2.0,-2.0) * projected.w;

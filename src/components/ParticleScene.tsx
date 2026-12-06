@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { MathUtils, Vector2, Vector3, Vector4, type BufferAttribute, type Points, type ShaderMaterial } from 'three'
+import { MathUtils, Vector2, Vector3, type BufferAttribute, type Points, type ShaderMaterial } from 'three'
 import { particleGeometry } from './particle-geometry'
 import { particleFragment, particleVertex } from './particle-shaders'
 import { symbols, type ParticleSymbol } from './particle-symbols'
@@ -16,13 +16,6 @@ interface SimulationProps {
   reduced: boolean
 }
 
-function moveSpring(value: number, velocity: number, target: number, rate: number, dt: number) {
-  const offset = value - target
-  const speed = velocity + offset * rate
-  const decay = Math.exp(-rate * dt)
-  return [(offset + speed * dt) * decay + target, (velocity - rate * speed * dt) * decay]
-}
-
 function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps & { sphereCount: number; symbolCount: number }) {
   const targets = useMemo(() => {
     const positions = new Float32Array(symbolCount * 3)
@@ -32,8 +25,8 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     return {
       positions,
       filler,
-      from: new Float32Array(symbolCount * 2),
-      to: new Float32Array(symbolCount * 2),
+      from: new Float32Array(symbolCount * 3),
+      to: new Float32Array(symbolCount * 3),
       depth: symbolDepths(sphereCount, symbolCount),
       samples: new Map<ParticleSymbol, ReturnType<typeof sampleSymbol>>(),
     }
@@ -45,7 +38,6 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
   const invalidate = useThree(state => state.invalidate)
   const lastImpulse = useRef(-Infinity)
   const shape = useRef({ key: null as ParticleSymbol | null, rotation: 0 })
-  const spring = useRef({ id: 0, originX: 0, originY: 0, x: 0, y: 0, vx: 0, vy: 0 })
   const initialUniforms = useMemo(() => ({
     uTime: { value: 0 },
     uRadius: { value: 1 },
@@ -62,7 +54,6 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     uTargetBlend: { value: 1 },
     uSymbolRadius: { value: 0 },
     uSymbolAngle: { value: 0 },
-    uGrab: { value: new Vector4() },
   }), [])
 
   useEffect(() => {
@@ -117,7 +108,7 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
           targets.from[i] = MathUtils.lerp(targets.from[i], targets.to[i], blend.value)
         }
       }
-      targets.to.set(matchSymbol(targets.positions, samples, formation.rotation))
+      targets.to.set(matchSymbol(targets.positions, samples, formation.rotation, targets.depth))
       if (starting) {
         targets.from.set(targets.to)
         uniforms.uSymbolAngle.value = 0.13
@@ -133,7 +124,7 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     } else if (morph.value > 0.996) morph.value = 1
     blend.value = MathUtils.damp(blend.value, 1, 13, dt)
     if (blend.value > 0.996) blend.value = 1
-    if (morph.value > 0.02 && !controls.grab.held) {
+    if (morph.value > 0.02) {
       const angle = uniforms.uSymbolAngle
       if (blend.value < 0.96) {
         const facing = 0.13 - angle.value
@@ -165,24 +156,7 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     uniforms.uTime.value = reduced ? 0 : uniforms.uTime.value + dt * (1 - morph.value)
 
     const pointer = controls.pointer
-    const grab = controls.grab
-    const elastic = spring.current
-    if (grab.id !== elastic.id) {
-      elastic.id = grab.id
-      elastic.originX = (grab.x - x) / visibleRadius
-      elastic.originY = (grab.y - y) / visibleRadius
-    }
-    const active = !reduced && grab.active
-    if (reduced) {
-      elastic.x = elastic.y = elastic.vx = elastic.vy = 0
-    } else if (active || Math.max(Math.abs(elastic.x), Math.abs(elastic.y), Math.abs(elastic.vx), Math.abs(elastic.vy)) > 0.02) {
-      const [nextX, velocityX] = moveSpring(elastic.x, elastic.vx, active ? grab.dx : 0, active ? 25 : 13, dt)
-      const [nextY, velocityY] = moveSpring(elastic.y, elastic.vy, active ? grab.dy : 0, active ? 25 : 13, dt)
-      Object.assign(elastic, { x: nextX, y: nextY, vx: velocityX, vy: velocityY })
-    }
-    uniforms.uGrab.value.set(x + elastic.originX * visibleRadius, y + elastic.originY * visibleRadius, elastic.x, elastic.y)
-
-    const hover = !reduced && !grab.active && pointer.allowed
+    const hover = !reduced && pointer.allowed
       && Math.hypot(pointer.x - x, pointer.y - y) < controls.hit.radius
     if (hover) uniforms.uPointer.value.set(pointer.x, pointer.y)
     uniforms.uHover.value = hover ? 1 : reduced ? 0 : MathUtils.damp(uniforms.uHover.value, 0, 14, dt)
@@ -200,9 +174,8 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     <points ref={points} frustumCulled={false}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[targets.positions, 3]} />
-        <bufferAttribute ref={from} attach="attributes-aSymbolFrom" args={[targets.from, 2]} />
-        <bufferAttribute ref={to} attach="attributes-aSymbolTo" args={[targets.to, 2]} />
-        <bufferAttribute attach="attributes-aSymbolDepth" args={[targets.depth, 1]} />
+        <bufferAttribute ref={from} attach="attributes-aSymbolFrom" args={[targets.from, 3]} />
+        <bufferAttribute ref={to} attach="attributes-aSymbolTo" args={[targets.to, 3]} />
         <bufferAttribute attach="attributes-aSymbolFiller" args={[targets.filler, 1]} />
       </bufferGeometry>
       <shaderMaterial ref={material} vertexShader={particleVertex} fragmentShader={particleFragment}

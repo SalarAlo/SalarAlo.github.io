@@ -83,7 +83,27 @@ function frameModel(model: SculptureModel) {
 }
 
 const frames = Object.fromEntries(Object.entries(sculptureModels).map(([kind, model]) => [kind, frameModel(model)]))
-type Dot = [x: number, y: number]
+
+function drawPoint(frame: ImageData, x: number, y: number, radius: number, alpha: number) {
+  const { data, width, height } = frame
+  const edge = radius + 0.5
+  const minX = Math.max(0, Math.floor(x - edge))
+  const maxX = Math.min(width - 1, Math.ceil(x + edge))
+  const minY = Math.max(0, Math.floor(y - edge))
+  const maxY = Math.min(height - 1, Math.ceil(y + edge))
+  for (let row = minY; row <= maxY; row++) {
+    const dy = row + 0.5 - y
+    for (let col = minX; col <= maxX; col++) {
+      const dx = col + 0.5 - x
+      const coverage = Math.min(1, edge - Math.sqrt(dx * dx + dy * dy))
+      if (coverage <= 0) continue
+      const offset = (row * width + col) * 4
+      const previous = data[offset + 3]
+      data[offset] = data[offset + 1] = data[offset + 2] = 224
+      data[offset + 3] = previous + (255 - previous) * coverage * alpha
+    }
+  }
+}
 
 export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
   const frame = frames[kind]
@@ -96,39 +116,28 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
     const element = figure.current
     const surface = canvas.current
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const points: Dot[] = model.points.map(() => [0, 0])
-    const groups = shades.map(() => [] as Dot[])
     let elapsed = 0
     let previous = 0
     let inView = false
     let context: CanvasRenderingContext2D | null = null
+    let pixels: ImageData | null = null
 
     function draw(time: number) {
-      if (!context) return
+      if (!context || !pixels) return
       if (previous) elapsed += Math.min(time - previous, 70)
       previous = time
       const phase = elapsed * 2 * Math.PI / (model.period * 1000)
-      let index = 0
-      for (const group of groups) group.length = 0
+      const frameData = pixels
+      const scaleX = frameData.width / view.width
+      const scaleY = frameData.height / view.height
+      const radius = view.dot * scaleX
+      frameData.data.fill(0)
       project(model, phase, (x, y, shade) => {
-        const dot = points[index++]
-        dot[0] = x * frame.scale + frame.centerX
-        dot[1] = y * frame.scale + frame.centerY
-        groups[shade].push(dot)
+        drawPoint(frameData, (x * frame.scale + frame.centerX) * scaleX,
+          (y * frame.scale + frame.centerY) * scaleY, radius, shades[shade])
       })
-
-      context.clearRect(0, 0, view.width, view.height)
-      context.fillStyle = ink
-      for (let shade = 0; shade < shades.length; shade++) {
-        context.beginPath()
-        for (const [x, y] of groups[shade]) {
-          context.moveTo(x + view.dot, y)
-          context.arc(x, y, view.dot, 0, 2 * Math.PI)
-        }
-        context.globalAlpha = shades[shade]
-        context.fill()
-      }
-      element.dataset.animated = 'true'
+      context.putImageData(frameData, 0, 0)
+      if (!element.dataset.animated) element.dataset.animated = 'true'
     }
 
     function resize() {
@@ -136,11 +145,11 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.65)
       const width = Math.max(1, Math.round(element.clientWidth * ratio))
       const height = Math.max(1, Math.round(element.clientHeight * ratio))
-      if (surface.width !== width || surface.height !== height) {
+      if (!pixels || surface.width !== width || surface.height !== height) {
         surface.width = width
         surface.height = height
+        pixels = context.createImageData(width, height)
       }
-      context.setTransform(width / view.width, 0, 0, height / view.height, 0, 0)
       if (inView && !motion.matches && !document.hidden) draw(performance.now())
     }
 

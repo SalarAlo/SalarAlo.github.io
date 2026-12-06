@@ -6,7 +6,7 @@ import { socialSymbols } from './particle-symbols'
 const navigation = [
   ['About', 'about', 'about'],
   ['Projects', 'projects', 'projects'],
-  ['Experience', 'experience'],
+  ['Experience', 'experience', 'experience'],
   ['Writing', 'writing', 'writing'],
 ]
 
@@ -35,7 +35,7 @@ export function Header({ home = false }: { home?: boolean }) {
           {navigation.map(([label, id, symbol]) => <a key={id} href={section(id)} data-particle-symbol={home ? symbol : undefined}>{label}</a>)}
         </nav>
         <nav className="nav-secondary" aria-label="Contact and résumé">
-          <a href={section('contact')}>Contact</a>
+          <a href={section('contact')} data-particle-symbol={home ? 'contact' : undefined}>Contact</a>
           <a className="nav-resume" href={resumeHref} data-particle-symbol={home ? 'resume' : undefined}>Resume</a>
         </nav>
       </header>

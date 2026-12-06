@@ -1,5 +1,5 @@
-// Each path is a filled shape in a shared 100 × 100 viewBox. Subpaths in the
-// same string use even-odd fill, including the lettering and icon cutouts.
+// Paths use even-odd fill in a shared 100 × 100 viewBox. String values name
+// procedural 3D sculptures instead.
 export const symbols = {
   linkedin: [
     'M16 8H84Q92 8 92 16V84Q92 92 84 92H16Q8 92 8 84V16Q8 8 16 8Z M28 24a5.8 5.8 0 1 1 0 11.6a5.8 5.8 0 1 1 0-11.6Z M23 41H33V76H23Z M43 41H53V46Q57 40 65 40Q79 40 79 55V76H69V57Q69 49 62 49Q54 49 54 57V76H43Z',
@@ -22,10 +22,9 @@ export const symbols = {
   about: [
     'M3 50Q24 20 50 20Q76 20 97 50Q76 80 50 80Q24 80 3 50Z M50 32a18 18 0 1 0 0 36a18 18 0 1 0 0-36Z M50 41a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z',
   ],
-  writing: [
-    'M10 90L14 71L67 18L83 34L30 87Z M16 83L25 81L19 75Z',
-    'M70 15L76 9Q81 4 87 9L93 15Q98 20 93 26L86 32Z',
-  ],
+  experience: 'experience',
+  writing: 'writing',
+  contact: 'contact',
 } as const
 
 export type ParticleSymbol = keyof typeof symbols

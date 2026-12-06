@@ -183,49 +183,134 @@ function syntax() {
 }
 
 function brain() {
-  const sphere = particleGeometry(425)
+  // The profile runs from the occipital pole over the crown and around the frontal and temporal lobes.
+  const outline = [1, 0.99, 0.96, 0.99, 0.99, 1.01, 1.03, 1.04, 1.03, 0.91, 0.80, 0.85, 0.90, 0.79, 0.78, 0.91]
+  const sulci: [Vector, Vector, Vector, Vector][] = [
+    // Lateral fissure and central sulcus.
+    [[-0.91, 0.01, 0], [-0.60, 0.09, 0], [-0.24, 0.10, 0], [0.34, 0.41, 0]],
+    [[0.10, 0.77, 0], [0.27, 0.57, 0], [-0.22, 0.51, 0], [-0.15, 0.25, 0]],
+    [[-0.10, 0.75, 0], [-0.12, 0.56, 0], [-0.40, 0.45, 0], [-0.36, 0.21, 0]],
+    [[0.33, 0.75, 0], [0.54, 0.60, 0], [0.09, 0.45, 0], [0.13, 0.32, 0]],
+    // Frontal, temporal, and posterior folds curve in different directions.
+    [[-0.91, 0.45, 0], [-0.75, 0.53, 0], [-0.57, 0.38, 0], [-0.29, 0.57, 0]],
+    [[-0.99, 0.24, 0], [-0.82, 0.16, 0], [-0.74, 0.38, 0], [-0.56, 0.27, 0]],
+    [[-0.55, -0.13, 0], [-0.22, -0.16, 0], [-0.11, 0.08, 0], [0.48, 0.04, 0]],
+    [[-0.32, -0.29, 0], [-0.08, -0.37, 0], [0.10, -0.01, 0], [0.55, -0.13, 0]],
+    [[0.48, 0.53, 0], [0.88, 0.52, 0], [0.64, 0.21, 0], [0.45, 0.19, 0]],
+    [[0.88, 0.30, 0], [0.62, 0.24, 0], [0.82, 0.08, 0], [0.72, -0.04, 0]],
+  ]
+  const foldLines = sulci.map(controls => {
+    const path = curve(...controls)
+    return Array.from({ length: 17 }, (_, index) => path(index / 16))
+  })
+
+  function foldAt(x: number, y: number) {
+    let nearest = Infinity
+    for (const line of foldLines) {
+      for (let i = 1; i < line.length; i++) {
+        const [ax, ay] = line[i - 1]
+        const dx = line[i][0] - ax, dy = line[i][1] - ay
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        nearest = Math.min(nearest, (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2)
+      }
+    }
+    return Math.exp(-nearest / 0.002)
+  }
+
   const points: Sample[] = []
   for (const hemisphere of [-1, 1]) {
-    function sulcus(latitude: number, longitude: number) {
-      const crease = Math.sin(8 * longitude + 4.7 * latitude + 0.82 * Math.sin(latitude * 5 + hemisphere * 0.68))
-      const branch = Math.cos(13 * latitude - 2.6 * Math.cos(latitude) * Math.sin(longitude) + hemisphere * 0.68)
-      return Math.max((0.5 + 0.5 * crease) ** 8 * Math.cos(latitude), (0.5 + 0.5 * branch) ** 9 * 0.62)
-    }
-
-    const surface: Surface = (latitude, longitude) => {
-      const horizontal = Math.cos(latitude)
-      const x = horizontal * Math.cos(longitude)
-      const y = Math.sin(latitude)
-      const z = horizontal * Math.sin(longitude)
-      const folds = 1 - 0.10 * sulcus(latitude, longitude)
-      return [
-        hemisphere * 0.423 + x * 0.407 * folds,
-        y * 0.56 * folds + 0.069 * z,
-        z * 0.72 * folds,
-      ]
+    const sphere = particleGeometry(hemisphere > 0 ? 850 : 290)
+    const surface: Surface = (angle, latitude) => {
+      const step = ((angle / tau + 1) % 1) * outline.length
+      const index = Math.floor(step)
+      const t = step - index
+      const edge = outline[index] * (1 - t) + outline[(index + 1) % outline.length] * t
+      const crown = Math.sin(latitude)
+      const ripple = 1 + 0.022 * Math.sin(angle * 17 + 0.9 * Math.sin(angle * 3))
+      const radius = edge * ripple * Math.cos(latitude)
+      const vertical = Math.sin(angle)
+      const x = radius * (1.09 * Math.cos(angle) - 0.13 * Math.max(0, vertical) ** 2)
+      const y = 0.17 + 0.67 * radius * vertical
+      const furrow = crown > 0 ? foldAt(x, y) * Math.sin(latitude + 0.3) : 0
+      const width = Math.max(0.01, 0.10 + (crown > 0 ? 0.43 : 0.09) * crown - 0.11 * furrow)
+      return [x, y, hemisphere * width]
     }
 
     for (let index = 0; index < sphere.length; index += 3) {
-      const latitude = Math.asin(sphere[index + 1])
-      const longitude = Math.atan2(sphere[index + 2], sphere[index]) + hemisphere * 0.36
-      points.push({ ...surfacePoint(surface, latitude, longitude), tone: 1 - 0.46 * sulcus(latitude, longitude) })
+      const height = sphere[index + 1]
+      // Sample the visible side across its projected area so the folds stay legible at small sizes.
+      const latitude = hemisphere > 0 ? Math.acos(Math.sqrt((1 - height) / 2)) : Math.asin(height)
+      const angle = Math.atan2(sphere[index + 2], sphere[index]) + hemisphere * 0.11
+      const { position, normal } = surfacePoint(surface, angle, latitude)
+      const fold = latitude > 0 ? foldAt(position[0], position[1]) : 0
+      if (fold > 0.49) continue
+      const tone = (latitude > 0 && hemisphere > 0 ? 1.12 : 0.50) * (1 - 0.55 * fold)
+      points.push({ position, normal: [normal[0] * hemisphere, normal[1] * hemisphere, normal[2] * hemisphere], tone })
     }
   }
-  const stem = curve([0, -0.36, -0.36], [-0.04, -0.46, -0.39], [-0.02, -0.64, -0.45], [0.01, -0.75, -0.41])
-  return [...points, ...tube(stem, t => 0.146 - t * 0.069, 10, 10)]
+
+  const cerebellarFold = (x: number, y: number) => (0.5 + 0.5 * Math.sin(24 * (y - 0.22 * x - 0.27 * x * x))) ** 4
+  const cerebellarSurface: Surface = (angle, latitude) => {
+    const x = Math.cos(latitude) * Math.cos(angle)
+    const y = Math.cos(latitude) * Math.sin(angle)
+    const z = Math.sin(latitude)
+    const radius = 1 - 0.065 * cerebellarFold(x, y)
+    return [0.59 + x * 0.36 * radius, -0.44 + (0.22 * y + 0.1 * x) * radius, z * 0.31 * radius]
+  }
+  const cerebellum = particleGeometry(240)
+  for (let index = 0; index < cerebellum.length; index += 3) {
+    const latitude = Math.asin(cerebellum[index + 1])
+    const angle = Math.atan2(cerebellum[index + 2], cerebellum[index])
+    const stripe = cerebellarFold(Math.cos(latitude) * Math.cos(angle), Math.cos(latitude) * Math.sin(angle))
+    if (stripe > 0.67) continue
+    points.push({ ...surfacePoint(cerebellarSurface, angle, latitude), tone: 1 - 0.65 * stripe })
+  }
+  const stem = curve([-0.01, -0.30, 0], [-0.03, -0.51, 0.05], [0.08, -0.68, 0.04], [0.16, -0.82, 0.02])
+  return [...points, ...tube(stem, t => 0.123 - t * 0.062, 12, 8)]
 }
 
-function progression() {
-  return [0.72, 0.685, 0.635, 0.582, 0.52].flatMap((radius, level) => tube(t => {
-    const angle = t * tau
-    const x = radius * Math.sign(Math.cos(angle)) * Math.abs(Math.cos(angle)) ** 0.64
-    const z = radius * Math.sign(Math.sin(angle)) * Math.abs(Math.sin(angle)) ** 0.64
-    const twist = (level - 2) * 0.10
-    return [x * Math.cos(twist) - z * Math.sin(twist), (level - 2) * 0.36, z * Math.cos(twist) + x * Math.sin(twist)]
-  }, () => 0.039, Math.round(radius * 87), 4))
+function openBook(density = 1) {
+  const steps = (count: number) => Math.round(count * density)
+  const points: Sample[] = []
+  for (const side of [-1, 1]) {
+    const page = (u: number, v: number, cover = 0): Vector => {
+      const arc = Math.sin(Math.PI * u)
+      const fold = (1 - u) ** 3
+      return [
+        side * (0.032 + u * (0.88 + 0.056 * cover)),
+        (v - 0.5) * (1.24 + 0.033 * cover) + 0.105 * arc - 0.14 * fold - 0.088 * cover,
+        0.24 * arc - 0.12 * u - 0.1 * cover,
+      ]
+    }
+
+    // Sample the paper itself, and reinforce the page edges and the slightly larger cover.
+    const face = grid((u, v) => page(side < 0 ? 1 - u : u, v), steps(14), steps(17))
+    for (const sample of face) points.push({ ...sample, tone: 0.62 })
+    for (const cover of [0, 1]) {
+      const lip = (path: (t: number) => Vector, rows: number) =>
+        tube(path, () => cover ? 0.018 : 0.012, steps(rows), steps(3))
+      points.push(
+        ...lip(t => page(t, 0, cover), 15),
+        ...lip(t => page(t, 1, cover), 15),
+        ...lip(t => page(1, t, cover), 19),
+      )
+    }
+
+    // Short, varied lines sit just above the paper and read as print at a distance.
+    const lineEnds = side < 0 ? [0.77, 0.85, 0.73, 0.85, 0.57] : [0.78, 0.62, 0.83, 0.82, 0.64]
+    for (const [row, end] of lineEnds.entries()) {
+      points.push(...tube(t => {
+        const [x, y, z] = page(0.19 + t * (end - 0.19), 0.74 - row * 0.115)
+        return [x, y, z + 0.013]
+      }, () => 0.01, steps(12), steps(3)))
+    }
+  }
+  const spine = tube(t => [0, (t - 0.5) * 1.24 - 0.15, -0.024], () => 0.023, steps(22), steps(4))
+  return [...points, ...spine]
 }
 
-function pen() {
+function pen(density = 1) {
+  const steps = (count: number) => Math.round(count * density)
   const barrel = grid((u, v) => {
     const y = -0.61 + v * 1.65
     const cap = y > 0.38
@@ -233,28 +318,47 @@ function pen() {
     const bands = Math.exp(-(((y - 0.40) / 0.038) ** 2)) + Math.exp(-(((y + 0.55) / 0.035) ** 2))
     const radius = (cap ? 0.162 : 0.115 + (y + 0.61) * 0.034) + 0.017 * bands - crown * 0.64
     return [radius * Math.cos(-tau * u), y, radius * Math.sin(-tau * u)]
-  }, 22, 38)
+  }, steps(22), steps(38))
   const nib = grid((u, v) => {
     const width = (u - 0.5) * 2
     const y = -1.11 + v * 0.53
     const curve = 1 - width * width
     return [width * (0.008 + 0.141 * v ** 0.8), y, 0.049 + 0.056 * curve * v]
-  }, 11, 12).filter(({ position: [x, y] }) => {
+  }, steps(11), steps(12)).filter(({ position: [x, y] }) => {
     const slit = Math.abs(x) < 0.012 && y < -0.84
     const vent = Math.hypot(x, y + 0.84) < 0.036
     return !slit && !vent
   })
-  const clip = tube(curve([0, 0.93, 0.123], [-0.02, 0.88, 0.236], [-0.02, 0.52, 0.215], [0, 0.49, 0.159]), () => 0.030, 19, 6)
+  const clip = tube(curve([0, 0.93, 0.123], [-0.02, 0.88, 0.236], [-0.02, 0.52, 0.215], [0, 0.49, 0.159]), () => 0.030, steps(19), steps(6))
   const roll = 0.76
   const orient = ([x, y, z]: Vector): Vector => [x * Math.cos(roll) + y * Math.sin(roll), y * Math.cos(roll) - x * Math.sin(roll), z]
   return [...barrel, ...nib, ...clip].map(({ position, normal }) => ({ position: orient(position), normal: orient(normal) }))
 }
 
-function connection() {
+function connection(density = 1) {
+  const steps = (count: number) => Math.round(count * density)
   return [
-    ...tube(t => [0.69 * Math.cos(t * tau) - 0.36, 0.69 * Math.sin(t * tau), 0], () => 0.067, 77, 6),
-    ...tube(t => [0.65 * Math.cos(t * tau) + 0.35, 0, 0.65 * Math.sin(t * tau)], () => 0.067, 74, 6),
+    ...tube(t => [0.69 * Math.cos(t * tau) - 0.36, 0.69 * Math.sin(t * tau), 0], () => 0.067, steps(77), steps(6)),
+    ...tube(t => [0.65 * Math.cos(t * tau) + 0.35, 0, 0.65 * Math.sin(t * tau)], () => 0.067, steps(74), steps(6)),
   ]
+}
+
+const sculptureTargets = {
+  experience: (count: number) => openBook(Math.sqrt(count / 1_510) * 1.08).map(sample => sample.position),
+  writing: (count: number) => pen(Math.sqrt(count / 950) * 1.07).map(sample => sample.position),
+  contact: (count: number) => {
+    // Tilt the rings so both openings are readable as soon as the morph settles.
+    const tilt = 0.40
+    const sin = Math.sin(tilt), cos = Math.cos(tilt)
+    return connection(Math.sqrt(count / 906) * 1.08).map(({ position: [x, y, z] }): Vector =>
+      [x, y * cos - z * sin, y * sin + z * cos])
+  },
+}
+
+export function sculptureTarget(kind: keyof typeof sculptureTargets, count: number): Vector[] {
+  const target = sculptureTargets[kind](count)
+  return Array.from({ length: count }, (_, index) =>
+    target[Math.floor((index + 0.5) * target.length / count)])
 }
 
 export const sculptureModels = {
@@ -262,8 +366,8 @@ export const sculptureModels = {
   origo: { points: architecture(), yaw: 0.73, pitch: 0.53, swing: 0.14, period: 18, shell: true },
   tunaos: { points: kernel(), yaw: 0.42, pitch: 0.24, swing: 0.17, period: 19, shell: true },
   noct: { points: syntax(), yaw: -0.24, pitch: 0.13, swing: 0.26, period: 16 },
-  neuro: { points: brain(), yaw: 0.29, pitch: 0.48, swing: 0.25, period: 17, flow: 0.017 },
-  experience: { points: progression(), yaw: 0.47, pitch: 0.31, swing: 0.19, period: 20 },
+  neuro: { points: brain(), yaw: -0.23, pitch: 0.17, swing: 0.12, period: 19, shell: true },
+  experience: { points: openBook(), yaw: -0.32, pitch: 0.24, swing: 0.22, period: 20 },
   writing: { points: pen(), yaw: -0.21, pitch: 0.22, swing: 0.24, period: 18 },
   contact: { points: connection(), yaw: 0.31, pitch: 0.52, swing: 0.21, period: 20 },
 } satisfies Record<string, Model>
