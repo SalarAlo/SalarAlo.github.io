@@ -161,6 +161,17 @@ html[data-art-pointer] { cursor: pointer; }
   pointer-events: none;
 }
 .sculpture :is(svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sculpture-trigger {
+  position: absolute;
+  inset: 0.25rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sculpture-trigger:disabled { pointer-events: none; }
 .sculpture canvas, .sculpture[data-animated='true'] svg { visibility: hidden; }
 .sculpture[data-animated='true'] canvas { visibility: visible; }
 .sculpture-about { grid-area: 1 / 1; }
@@ -229,7 +240,7 @@ html[data-art-pointer] { cursor: pointer; }
 .statistics { display: grid; grid-template-columns: repeat(3, 1fr); margin: 2.5rem 0 1.25rem; border-block: 1px solid var(--line); }
 .statistics > div { display: flex; flex-direction: column-reverse; gap: 0.4rem; padding-block: 1.1rem 1.45rem; }
 .statistics > div + div { border-left: 1px solid var(--line); padding-left: clamp(1rem, 3vw, 3rem); }
-.statistics dd { font-size: clamp(2rem, 5.25vw, 5.125rem); line-height: 1; letter-spacing: -0.049em; }
+.statistics dd { font-size: clamp(2rem, 5.25vw, 5.125rem); line-height: 1; letter-spacing: -0.049em; font-variant-numeric: tabular-nums; }
 .statistics dt { color: var(--secondary); font-size: 0.875rem; }
 .empty-state, .article-index { margin-top: 1.875rem; border-top: 1px solid var(--line); padding-block: 1.25rem; color: var(--muted); }
 .article-index li + li { margin-top: 1.5rem; }
@@ -245,6 +256,10 @@ html[data-art-pointer] { cursor: pointer; }
 .static-page > .button { margin-top: 1.5rem; }
 .resume-section { margin-top: 2.5rem; max-width: 52rem; }
 .resume-section h2 { font-size: clamp(1.65rem, 3vw, 2.5rem); font-weight: 550; letter-spacing: -0.049em; margin-bottom: 1rem; }
+.experience-list .experience-detail { margin-top: 0.4rem; font-size: 0.9375rem; }
+.resume-skills > div { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 2fr); gap: 0.35rem 1rem; padding-block: 0.75rem; border-top: 1px solid var(--line); }
+.resume-skills dt { font-weight: 550; }
+.resume-skills dd { color: var(--secondary); line-height: 1.55; }
 .article-header .small-note { margin: 0.85rem 0; }
 .article-layout { display: grid; column-gap: clamp(1.5rem, 5vw, 5rem); grid-template-columns: minmax(0, 48rem) minmax(10rem, 1fr); margin-top: 2.5rem; align-items: start; }
 .toc { grid-column: 2; grid-row: 1; border-left: 1px solid var(--line); padding-left: 1rem; max-width: 19rem; }
@@ -335,6 +350,7 @@ html[data-art-pointer] { cursor: pointer; }
 }
 
 @media (max-width: 500px) {
+  .resume-skills > div { grid-template-columns: minmax(0, 1fr); }
   .hero-roles > span:last-child { flex-basis: 100%; }
   .hero-roles > span:last-child .role-dot { display: none; }
   .social-links { justify-content: space-between; column-gap: 0.55rem; }
@@ -373,6 +389,11 @@ html[data-art-pointer] { cursor: pointer; }
   .hero-actions { margin-top: 0.85rem; }
   .social-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.85rem; }
   .hero-footer .social-links { grid-template-columns: repeat(2, minmax(0, 6rem)); justify-items: center; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal='pending']:not(:focus-within) { opacity: 0.2; transform: translateY(1.875rem); }
+  [data-reveal='shown'] { transition: opacity 720ms cubic-bezier(0.25, 0.6, 0.25, 1), transform 720ms cubic-bezier(0.25, 0.6, 0.25, 1); }
 }
 
 @media (prefers-reduced-motion: reduce) {

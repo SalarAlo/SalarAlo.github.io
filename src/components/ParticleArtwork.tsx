@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isParticleSymbol, type ParticleSymbol } from './particle-symbols'
+import { ripple } from './particle-ripple'
 
 const Scene = lazy(() => import('./ParticleScene'))
 
@@ -58,7 +59,7 @@ export default function ParticleArtwork() {
     controls.redraw()
     if (reduced) {
       window.clearTimeout(clearPulse.current)
-      clearPulse.current = window.setTimeout(controls.redraw, 290)
+      clearPulse.current = window.setTimeout(controls.redraw, ripple.reducedDuration * 1000 + 10)
     }
   }, [reduced])
 

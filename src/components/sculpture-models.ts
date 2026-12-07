@@ -75,11 +75,11 @@ function bust() {
       const nose = 0.044 * Math.exp(-((y - 0.24) ** 2 / 0.02 + x ** 2 / 0.009)) * Math.max(0, Math.sin(angle))
       return [x, y, z0 + (z1 - z0) * t + depth * Math.sin(angle) + nose]
     }
-    const rings = Math.max(1, Math.round(Math.hypot(y1 - y0, w1 - w0, d1 - d0) / 0.084))
+    const rings = Math.max(1, Math.round(Math.hypot(y1 - y0, w1 - w0, d1 - d0) / 0.06))
     for (let ring = 0; ring < rings; ring++, row++) {
       const t = (ring + 0.5) / rings
       const perimeter = tau * Math.hypot(w0 + (w1 - w0) * t, d0 + (d1 - d0) * t) / Math.SQRT2
-      const count = Math.max(4, Math.round(perimeter / 0.098))
+      const count = Math.max(4, Math.round(perimeter / 0.07))
       for (let col = 0; col < count; col++) {
         points.push(surfacePoint(surface, t, tau * (col + 0.5 * (row % 2)) / count))
       }
@@ -117,21 +117,21 @@ function architecture() {
     [-0.4, -0.4, -0.4], [0.4, -0.4, -0.4], [-0.4, -0.4, 0.4], [0.4, -0.4, 0.4],
     [-0.4, 0.4, -0.4], [0.4, 0.4, -0.4], [-0.4, 0.4, 0.4],
   ]
-  return modules.flatMap(center => box(center, [0.63, 0.63, 0.63], 0.145))
+  return modules.flatMap(center => box(center, [0.63, 0.63, 0.63], 0.112))
 }
 
 function kernel() {
   const chassis = [
-    ...box([0, -0.68, 0.03], [1.64, 0.09, 1.04], 0.144),
-    ...box([0, -0.43, 0.03], [1.42, 0.095, 0.89], 0.144),
-    ...box([0, 0.74, 0], [1.75, 0.14, 0.15], 0.088),
-    ...box([0, -0.16, 0], [1.75, 0.105, 0.15], 0.088),
-    ...box([-0.82, 0.30, 0], [0.10, 0.91, 0.15], 0.088),
-    ...box([0.82, 0.30, 0], [0.10, 0.91, 0.15], 0.088),
+    ...box([0, -0.68, 0.03], [1.64, 0.09, 1.04], 0.118),
+    ...box([0, -0.43, 0.03], [1.42, 0.095, 0.89], 0.118),
+    ...box([0, 0.74, 0], [1.75, 0.14, 0.15], 0.074),
+    ...box([0, -0.16, 0], [1.75, 0.105, 0.15], 0.074),
+    ...box([-0.82, 0.30, 0], [0.10, 0.91, 0.15], 0.074),
+    ...box([0.82, 0.30, 0], [0.10, 0.91, 0.15], 0.074),
   ]
   const prompt = [
-    ...stroke([[-0.49, 0.54, 0.055], [-0.25, 0.35, 0.075], [-0.49, 0.15, 0.055]], 0.047, 18),
-    ...stroke([[-0.12, 0.13, 0.060], [0.23, 0.13, 0.060]], 0.043, 13),
+    ...stroke([[-0.49, 0.54, 0.055], [-0.25, 0.35, 0.075], [-0.49, 0.15, 0.055]], 0.047, 24),
+    ...stroke([[-0.12, 0.13, 0.060], [0.23, 0.13, 0.060]], 0.043, 18),
   ]
   return [...chassis, ...prompt]
 }
@@ -175,10 +175,84 @@ function stroke(vertices: Vector[], radius: number, rows: number) {
 }
 
 function syntax() {
+  type Point = [x: number, y: number]
+  const halfStroke = 0.092
+  const depth = 0.19
+  const spacing = 0.045
+
+  function extrude(outline: Point[]) {
+    const edges = outline.map(([x, y], index) => {
+      const [endX, endY] = outline[(index + 1) % outline.length]
+      return { x, y, endY, dx: endX - x, dy: endY - y }
+    })
+    const points: Sample[] = []
+    const marginSquared = (spacing * 0.26) ** 2
+    const minX = Math.min(...outline.map(([x]) => x))
+    const maxX = Math.max(...outline.map(([x]) => x))
+    const minY = Math.min(...outline.map(([, y]) => y))
+    const maxY = Math.max(...outline.map(([, y]) => y))
+    const rowHeight = spacing * Math.sqrt(3) / 2
+
+    function inside(x: number, y: number) {
+      let filled = false
+      for (const edge of edges) {
+        const rx = x - edge.x, ry = y - edge.y
+        const along = Math.max(0, Math.min(1, (rx * edge.dx + ry * edge.dy) / (edge.dx ** 2 + edge.dy ** 2)))
+        if ((rx - along * edge.dx) ** 2 + (ry - along * edge.dy) ** 2 < marginSquared) return false
+        if ((edge.y > y) !== (edge.endY > y) && rx < ry * edge.dx / edge.dy) filled = !filled
+      }
+      return filled
+    }
+
+    // Both planar faces use the same staggered lattice. The inset separates
+    // their outermost points from the samples on the perpendicular walls.
+    for (const side of [-1, 1]) {
+      for (let row = 0; minY + row * rowHeight <= maxY; row++) {
+        const y = minY + (row + (side > 0 ? 0.5 : 0.2)) * rowHeight
+        const offset = (row % 2) * 0.5 + (side > 0 ? 0.25 : 0.5)
+        for (let x = minX + spacing * offset; x <= maxX; x += spacing) {
+          if (inside(x, y)) points.push({ position: [x, y, side * depth / 2], normal: [0, 0, side] })
+        }
+      }
+    }
+
+    for (const { x, y, dx, dy } of edges) {
+      const columns = Math.round(Math.hypot(dx, dy) / spacing)
+      const rows = Math.round(depth / rowHeight)
+      const normal = unit([dy, -dx, 0])
+      for (let row = 0; row < rows; row++) {
+        const z = depth * ((row + 0.5) / rows - 0.5)
+        for (let col = 0; col < columns; col++) {
+          const along = (col + (row % 2 ? 0.62 : 0.38)) / columns
+          points.push({ position: [x + along * dx, y + along * dy, z], normal })
+        }
+      }
+    }
+    return points
+  }
+
+  const elbow = -1.05, arm = 0.43, rise = 0.54
+  const armLength = Math.hypot(arm, rise)
+  const edgeX = halfStroke * rise / armLength, edgeY = halfStroke * arm / armLength
+  const miter = halfStroke * armLength / rise
+  const end = elbow + arm
+  const left = extrude([
+    [end - edgeX, rise + edgeY], [elbow - miter, 0], [end - edgeX, -rise - edgeY],
+    [end + edgeX, -rise + edgeY], [elbow + miter, 0], [end + edgeX, rise - edgeY],
+  ])
+  const slashX = 0.195, slashY = 0.455
+  const slashLength = Math.hypot(slashX, slashY)
+  const slashEdgeX = halfStroke * slashY / slashLength, slashEdgeY = halfStroke * slashX / slashLength
+  const slash = extrude([
+    [-slashX + slashEdgeX, -slashY - slashEdgeY], [slashX + slashEdgeX, slashY - slashEdgeY],
+    [slashX - slashEdgeX, slashY + slashEdgeY], [-slashX - slashEdgeX, -slashY + slashEdgeY],
+  ])
   return [
-    ...stroke([[-0.65, 0.53, -0.02], [-1.06, 0, 0.07], [-0.65, -0.53, -0.02]], 0.086, 32),
-    ...stroke([[-0.23, -0.69, 0.03], [0.25, 0.69, 0.03]], 0.075, 31),
-    ...stroke([[0.65, 0.53, -0.02], [1.06, 0, 0.07], [0.65, -0.53, -0.02]], 0.086, 32),
+    ...left,
+    ...slash,
+    ...left.map(({ position: [x, y, z], normal: [nx, ny, nz] }): Sample => ({
+      position: [-x, y, z], normal: [-nx, ny, nz],
+    })),
   ]
 }
 
@@ -219,7 +293,7 @@ function brain() {
 
   const points: Sample[] = []
   for (const hemisphere of [-1, 1]) {
-    const sphere = particleGeometry(hemisphere > 0 ? 850 : 290)
+    const sphere = particleGeometry(hemisphere > 0 ? 1_040 : 390)
     const surface: Surface = (angle, latitude) => {
       const step = ((angle / tau + 1) % 1) * outline.length
       const index = Math.floor(step)
@@ -257,7 +331,7 @@ function brain() {
     const radius = 1 - 0.065 * cerebellarFold(x, y)
     return [0.59 + x * 0.36 * radius, -0.44 + (0.22 * y + 0.1 * x) * radius, z * 0.31 * radius]
   }
-  const cerebellum = particleGeometry(240)
+  const cerebellum = particleGeometry(310)
   for (let index = 0; index < cerebellum.length; index += 3) {
     const latitude = Math.asin(cerebellum[index + 1])
     const angle = Math.atan2(cerebellum[index + 2], cerebellum[index])
@@ -273,39 +347,36 @@ function openBook(density = 1) {
   const steps = (count: number) => Math.round(count * density)
   const points: Sample[] = []
   for (const side of [-1, 1]) {
-    const page = (u: number, v: number, cover = 0): Vector => {
-      const arc = Math.sin(Math.PI * u)
-      const fold = (1 - u) ** 3
-      return [
-        side * (0.032 + u * (0.88 + 0.056 * cover)),
-        (v - 0.5) * (1.24 + 0.033 * cover) + 0.105 * arc - 0.14 * fold - 0.088 * cover,
-        0.24 * arc - 0.12 * u - 0.1 * cover,
-      ]
+    const lift = (u: number) => 0.15 * Math.sin(Math.PI * u * 0.83) - 0.086 * (1 - u) ** 3
+    const page = (u: number, v: number, depth = 0): Vector => [
+      side * (0.043 + 0.88 * u),
+      (v - 0.5) * 1.24 + lift(u) - 0.028 * depth,
+      0.19 * Math.sin(Math.PI * u * 0.87) - 0.11 * u - 0.11 * depth,
+    ]
+    const lines = [
+      { y: 0.69, end: 0.83 }, { y: 0.53, end: 0.82 }, { y: 0.37, end: side < 0 ? 0.64 : 0.70 },
+    ]
+    const face: Surface = (u, v) => page(side < 0 ? 1 - u : u, v)
+    for (const sample of grid(face, steps(21), steps(24))) {
+      const [x, y] = sample.position
+      const u = (Math.abs(x) - 0.043) / 0.88
+      const v = (y - lift(u)) / 1.24 + 0.5
+      if (lines.some(line => Math.abs(v - line.y) < 0.03 && u > 0.18 && u < line.end + 0.02)) continue
+      points.push({ ...sample, tone: 0.74 })
     }
 
-    // Sample the paper itself, and reinforce the page edges and the slightly larger cover.
-    const face = grid((u, v) => page(side < 0 ? 1 - u : u, v), steps(14), steps(17))
-    for (const sample of face) points.push({ ...sample, tone: 0.62 })
-    for (const cover of [0, 1]) {
-      const lip = (path: (t: number) => Vector, rows: number) =>
-        tube(path, () => cover ? 0.018 : 0.012, steps(rows), steps(3))
-      points.push(
-        ...lip(t => page(t, 0, cover), 15),
-        ...lip(t => page(t, 1, cover), 15),
-        ...lip(t => page(1, t, cover), 19),
-      )
+    // The lines replace points in the paper rather than sitting on top of them.
+    for (const { y, end } of lines) {
+      const line: Surface = (u, v) => page(0.20 + (end - 0.20) * (side < 0 ? 1 - u : u), y + (v - 0.5) * 0.034)
+      points.push(...grid(line, steps(21), steps(2)))
     }
 
-    // Short, varied lines sit just above the paper and read as print at a distance.
-    const lineEnds = side < 0 ? [0.77, 0.85, 0.73, 0.85, 0.57] : [0.78, 0.62, 0.83, 0.82, 0.64]
-    for (const [row, end] of lineEnds.entries()) {
-      points.push(...tube(t => {
-        const [x, y, z] = page(0.19 + t * (end - 0.19), 0.74 - row * 0.115)
-        return [x, y, z + 0.013]
-      }, () => 0.01, steps(12), steps(3)))
+    for (const edge of [0, 1]) {
+      points.push(...grid((u, v) => page(u, edge, v), steps(23), steps(3)))
     }
+    points.push(...grid((v, depth) => page(1, v, depth), steps(26), steps(3)))
   }
-  const spine = tube(t => [0, (t - 0.5) * 1.24 - 0.15, -0.024], () => 0.023, steps(22), steps(4))
+  const spine = tube(t => [0, (t - 0.5) * 1.23 - 0.09, -0.105], () => 0.026, steps(24), steps(4))
   return [...points, ...spine]
 }
 
@@ -365,11 +436,11 @@ export const sculptureModels = {
   about: { points: bust(), yaw: 0.42, pitch: 0.06, swing: 0.24, period: 17 },
   origo: { points: architecture(), yaw: 0.73, pitch: 0.53, swing: 0.14, period: 18, shell: true },
   tunaos: { points: kernel(), yaw: 0.42, pitch: 0.24, swing: 0.17, period: 19, shell: true },
-  noct: { points: syntax(), yaw: -0.24, pitch: 0.13, swing: 0.26, period: 16 },
+  noct: { points: syntax(), yaw: -0.18, pitch: 0.18, swing: 0.17, period: 19, shell: true },
   neuro: { points: brain(), yaw: -0.23, pitch: 0.17, swing: 0.12, period: 19, shell: true },
   experience: { points: openBook(), yaw: -0.32, pitch: 0.24, swing: 0.22, period: 20 },
-  writing: { points: pen(), yaw: -0.21, pitch: 0.22, swing: 0.24, period: 18 },
-  contact: { points: connection(), yaw: 0.31, pitch: 0.52, swing: 0.21, period: 20 },
+  writing: { points: pen(1.13), yaw: -0.21, pitch: 0.22, swing: 0.24, period: 18 },
+  contact: { points: connection(1.32), yaw: 0.31, pitch: 0.52, swing: 0.21, period: 20 },
 } satisfies Record<string, Model>
 
 export type SculptureKind = keyof typeof sculptureModels

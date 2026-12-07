@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { MathUtils, Vector2, Vector3, type BufferAttribute, type Points, type ShaderMaterial } from 'three'
 import { particleGeometry } from './particle-geometry'
+import { ripple } from './particle-ripple'
 import { particleFragment, particleVertex } from './particle-shaders'
 import { symbols, type ParticleSymbol } from './particle-symbols'
 import { matchSymbol, sampleSymbol, symbolDepths } from './particle-targets'
@@ -167,7 +168,7 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
       uniforms.uPulse.value.setX((impulse.x - x) / visibleRadius).setY((impulse.y - y) / visibleRadius)
     }
     const pulseAge = (now - impulse.time) / 1000
-    uniforms.uPulse.value.z = pulseAge < (reduced ? 0.28 : 0.84) ? pulseAge : 3
+    uniforms.uPulse.value.z = pulseAge < (reduced ? ripple.reducedDuration : ripple.duration) ? pulseAge : 3
   })
 
   return (

@@ -1,8 +1,14 @@
 import { useEffect, useRef } from 'react'
+import { projectRipple, ripple } from './particle-ripple'
 import { sculptureModels, type SculptureKind, type SculptureModel } from './sculpture-models'
 
 const view = { width: 320, height: 240, margin: 15, dot: 1.07 }
-const ink = '#e0e0e0'
+const labels = {
+  about: 'About', origo: 'Origo', tunaos: 'TunaOS', noct: 'Noct', neuro: 'Neuro',
+  experience: 'Experience', writing: 'Writing', contact: 'Contact',
+} satisfies Record<SculptureKind, string>
+const silver = Math.round(ripple.silver * 255)
+const [redOffset, greenOffset, blueOffset] = ripple.crimson.map(channel => Math.round(channel * 255) - silver)
 const shades = [0.16, 0.23, 0.3, 0.37, 0.44, 0.51, 0.58, 0.65, 0.72, 0.79, 0.86]
 const active = new Set<(time: number) => void>()
 let requestedFrame = 0
@@ -79,14 +85,18 @@ function frameModel(model: SculptureModel) {
   project(model, 0, (x, y, shade) => {
     fallback[shade] += `M${(x * scale + centerX).toFixed(1)} ${(y * scale + centerY).toFixed(1)}h.01`
   })
-  return { scale, centerX, centerY, fallback }
+  const rippleRadius = Math.max(right - left, bottom - top) * scale / 2
+  return { scale, centerX, centerY, rippleRadius, fallback }
 }
 
 const frames = Object.fromEntries(Object.entries(sculptureModels).map(([kind, model]) => [kind, frameModel(model)]))
 
-function drawPoint(frame: ImageData, x: number, y: number, radius: number, alpha: number) {
+function drawPoint(frame: ImageData, x: number, y: number, radius: number, alpha: number, heat: number) {
   const { data, width, height } = frame
   const edge = radius + 0.5
+  const red = silver + redOffset * heat
+  const green = silver + greenOffset * heat
+  const blue = silver + blueOffset * heat
   const minX = Math.max(0, Math.floor(x - edge))
   const maxX = Math.min(width - 1, Math.ceil(x + edge))
   const minY = Math.max(0, Math.floor(y - edge))
@@ -99,8 +109,19 @@ function drawPoint(frame: ImageData, x: number, y: number, radius: number, alpha
       if (coverage <= 0) continue
       const offset = (row * width + col) * 4
       const previous = data[offset + 3]
-      data[offset] = data[offset + 1] = data[offset + 2] = 224
-      data[offset + 3] = previous + (255 - previous) * coverage * alpha
+      const ink = coverage * alpha
+      const combined = previous + (255 - previous) * ink
+      if (!previous || (!heat && data[offset + 1] === silver)) {
+        data[offset] = red
+        data[offset + 1] = green
+        data[offset + 2] = blue
+      } else {
+        const weight = 255 * ink / combined
+        data[offset] += (red - data[offset]) * weight
+        data[offset + 1] += (green - data[offset + 1]) * weight
+        data[offset + 2] += (blue - data[offset + 2]) * weight
+      }
+      data[offset + 3] = combined
     }
   }
 }
@@ -110,31 +131,61 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
   const model = sculptureModels[kind]
   const figure = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (!figure.current || !canvas.current) return
+    if (!figure.current || !canvas.current || !trigger.current) return
     const element = figure.current
     const surface = canvas.current
+    const button = trigger.current
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     let elapsed = 0
     let previous = 0
     let inView = false
     let context: CanvasRenderingContext2D | null = null
     let pixels: ImageData | null = null
+    let pulse = { x: 0, y: 0, start: -Infinity }
+    const cursor = { x: 0, y: 0, inside: false, strength: 0 }
 
     function draw(time: number) {
       if (!context || !pixels) return
-      if (previous) elapsed += Math.min(time - previous, 70)
-      previous = time
-      const phase = elapsed * 2 * Math.PI / (model.period * 1000)
+      const reduced = motion.matches
+      const age = Math.max(0, (time - pulse.start) / 1000)
+      const pulsing = age < (reduced ? ripple.reducedDuration : ripple.duration)
+      if (reduced && !pulsing) {
+        leave(draw)
+        delete element.dataset.animated
+        return
+      }
+      const delta = previous ? Math.max(0, Math.min(time - previous, 70)) : 0
+      if (!reduced) elapsed += delta
+      previous = reduced ? 0 : time
+      const phase = reduced ? 0 : elapsed * 2 * Math.PI / (model.period * 1000)
       const frameData = pixels
       const scaleX = frameData.width / view.width
       const scaleY = frameData.height / view.height
       const radius = view.dot * scaleX
+      const strength = cursor.inside && !reduced ? 1 : 0
+      cursor.strength += (strength - cursor.strength) * (1 - Math.exp(-delta / (strength ? 24 : 62)))
+      const reachSquared = Math.min(64, frame.rippleRadius * 0.5) ** 2
+      const pull = reduced || cursor.strength < 0.01 ? 0 : 0.62 * cursor.strength
       frameData.data.fill(0)
+      const paint = (x: number, y: number, shade: number, heat = 0) => {
+        const alpha = shades[shade]
+        drawPoint(frameData, x * scaleX, y * scaleY, radius, alpha, heat * (0.55 + 0.45 * alpha / 0.86))
+      }
+      const plot = pulsing ? projectRipple(paint, pulse.x, pulse.y, frame.rippleRadius, age, reduced) : paint
       project(model, phase, (x, y, shade) => {
-        drawPoint(frameData, (x * frame.scale + frame.centerX) * scaleX,
-          (y * frame.scale + frame.centerY) * scaleY, radius, shades[shade])
+        const px = x * frame.scale + frame.centerX
+        const py = y * frame.scale + frame.centerY
+        if (!pull) {
+          plot(px, py, shade)
+          return
+        }
+        const dx = cursor.x - px, dy = cursor.y - py
+        const falloff = Math.max(0, 1 - (dx * dx + dy * dy) / reachSquared)
+        const attraction = falloff * falloff * pull
+        plot(px + dx * attraction, py + dy * attraction, shade)
       })
       context.putImageData(frameData, 0, 0)
       if (!element.dataset.animated) element.dataset.animated = 'true'
@@ -149,23 +200,58 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
         surface.width = width
         surface.height = height
         pixels = context.createImageData(width, height)
+        delete element.dataset.animated
       }
-      if (inView && !motion.matches && !document.hidden) draw(performance.now())
+    }
+
+    function prepareCanvas() {
+      if (!context) {
+        context = surface.getContext('2d')
+        if (!context) {
+          button.disabled = true
+          return false
+        }
+      }
+      resize()
+      return true
+    }
+
+    function activate(event: MouseEvent) {
+      if (document.hidden || !prepareCanvas()) return
+      const bounds = element.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return
+      pulse = {
+        x: event.detail ? (event.clientX - bounds.left) * view.width / bounds.width : view.width / 2,
+        y: event.detail ? (event.clientY - bounds.top) * view.height / bounds.height : view.height / 2,
+        start: performance.now(),
+      }
+      draw(pulse.start)
+      if (inView) enter(draw)
+    }
+
+    function moveCursor(event: PointerEvent) {
+      if (event.pointerType === 'touch' || motion.matches) return
+      const bounds = element.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return
+      cursor.x = (event.clientX - bounds.left) * view.width / bounds.width
+      cursor.y = (event.clientY - bounds.top) * view.height / bounds.height
+      cursor.inside = true
+    }
+
+    function leaveCursor() {
+      cursor.inside = false
     }
 
     function sync() {
-      if (motion.matches || !inView || document.hidden) {
+      if (!inView || document.hidden || motion.matches) {
         leave(draw)
         previous = 0
+        cursor.inside = false
+        cursor.strength = 0
         if (motion.matches) delete element.dataset.animated
-        return
+      } else if (prepareCanvas()) {
+        enter(draw)
       }
-      if (!context) {
-        context = surface.getContext('2d')
-        if (!context) return
-      }
-      resize()
-      enter(draw)
     }
 
     const visibility = new IntersectionObserver(([entry]) => {
@@ -175,12 +261,20 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
     const size = new ResizeObserver(resize)
     visibility.observe(element)
     size.observe(element)
+    button.addEventListener('click', activate)
+    button.addEventListener('pointermove', moveCursor, { passive: true })
+    button.addEventListener('pointerleave', leaveCursor)
+    button.disabled = false
     motion.addEventListener('change', sync)
     document.addEventListener('visibilitychange', sync)
 
     return () => {
       leave(draw)
       delete element.dataset.animated
+      button.removeEventListener('click', activate)
+      button.removeEventListener('pointermove', moveCursor)
+      button.removeEventListener('pointerleave', leaveCursor)
+      button.disabled = true
       visibility.disconnect()
       size.disconnect()
       motion.removeEventListener('change', sync)
@@ -189,12 +283,14 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
   }, [frame, model])
 
   return (
-    <figure className={`sculpture sculpture-${kind}`} data-sculpture={kind} aria-hidden="true" ref={figure}>
-      <svg viewBox={`0 0 ${view.width} ${view.height}`} width={view.width} height={view.height} focusable="false"
-        fill="none" stroke={ink} strokeWidth={view.dot * 2} strokeLinecap="round">
+    <figure className={`sculpture sculpture-${kind}`} data-sculpture={kind} data-reveal ref={figure}>
+      <svg viewBox={`0 0 ${view.width} ${view.height}`} width={view.width} height={view.height} focusable="false" aria-hidden="true"
+        fill="none" stroke={`rgb(${silver}, ${silver}, ${silver})`} strokeWidth={view.dot * 2} strokeLinecap="round">
         {frame.fallback.map((path, index) => path && <path key={index} d={path} opacity={shades[index]} />)}
       </svg>
-      <canvas ref={canvas} width={view.width} height={view.height} />
+      <canvas ref={canvas} width={view.width} height={view.height} aria-hidden="true" />
+      <button ref={trigger} className="sculpture-trigger" type="button" disabled
+        aria-label={`Send a ripple through the ${labels[kind]} sculpture`} />
     </figure>
   )
 }

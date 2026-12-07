@@ -1,12 +1,13 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { articlePath, origin, pageMarkup } from '../.ssr/entry-server.js'
+import { articlePath, origin, pageMarkup, youtubeHandle } from '../.ssr/entry-server.js'
 import { readArticles, summarize } from './articles.mjs'
 import { documentHtml } from './html.mjs'
+import { readYouTubeSubscribers } from './youtube.mjs'
 
 const template = await readFile('dist/index.html', 'utf8')
 const staticTemplate = template.replace(/<script\b[^>]*type="module"[^>]*>\s*<\/script>/g, '')
-const articles = await readArticles()
+const [articles, youtubeSubscribers] = await Promise.all([readArticles(), readYouTubeSubscribers(youtubeHandle)])
 const summaries = articles.map(summarize)
 const routes = ['/', '/resume/', ...articles.map(article => articlePath(article.slug))]
 const outputPaths = [...routes, '/404.html']
@@ -23,8 +24,10 @@ for (const path of outputPaths) {
   const home = path === '/'
   const output = resolve('dist', `.${path}${path.endsWith('/') ? 'index.html' : ''}`)
   await mkdir(dirname(output), { recursive: true })
-  await writeFile(output, documentHtml(home ? template : staticTemplate, pageMarkup(path, summaries, article), {
+  const page = pageMarkup(path, summaries, article, home ? youtubeSubscribers : undefined)
+  await writeFile(output, documentHtml(home ? template : staticTemplate, page, {
     summaries: home ? summaries : undefined,
+    youtubeSubscribers: home ? youtubeSubscribers : undefined,
     mathCss: hasMath(article) ? '/assets/math/katex.min.css' : undefined,
   }))
 }

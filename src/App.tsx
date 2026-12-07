@@ -1,15 +1,21 @@
+import { useEffect } from 'react'
 import { Footer, Header, Section, SocialLinks } from './components/Layout'
 import ParticleArtwork from './components/ParticleArtwork'
 import ParticleSculpture from './components/ParticleSculpture'
+import Statistics from './components/Statistics'
 import { articlePath, formatDate, type ArticleSummary } from './content/articles'
-import { achievements, emailHref, experience, profile, projects, resumeHref, statistics, writingTopics } from './content/site'
+import { achievements, emailHref, experience, profile, projects, resumeHref, writingTopics } from './content/site'
+import { observeScrollReveals } from './scroll-reveal'
 
-export function ExperienceList() {
+export function ExperienceList({ detailed = false }: { detailed?: boolean }) {
   return (
     <ol className="experience-list">
-      {experience.map(({ organization, role, date, dateTime }) => (
-        <li key={organization}>
-          <div><h3>{organization}</h3><p>{role}</p></div>
+      {experience.map(({ organization, role, date, dateTime, resumeDetail }) => (
+        <li key={organization} data-reveal>
+          <div>
+            <h3>{organization}</h3><p>{role}</p>
+            {detailed && resumeDetail && <p className="experience-detail">{resumeDetail}</p>}
+          </div>
           {date && <time dateTime={dateTime}>{date}</time>}
         </li>
       ))}
@@ -33,11 +39,11 @@ function Projects() {
       <div className="project-list">
         {projects.map(({ name, sculpture, field, description, technologies, repository, image }) => (
           <article className={`project${image ? ' project-featured' : ''}`} key={name}>
-            <div className="project-title">
+            <div className="project-title" data-reveal>
               <p>{field}</p>
               <h3>{name}</h3>
             </div>
-            <div className="project-details">
+            <div className="project-details" data-reveal>
               <p>{description}</p>
               <ul className="technologies" aria-label={`${name} technologies`}>
                 {technologies.map(technology => <li key={technology}>{technology}</li>)}
@@ -46,7 +52,7 @@ function Projects() {
             </div>
             <ParticleSculpture kind={sculpture} />
             {image && (
-              <figure className="project-image">
+              <figure className="project-image" data-reveal>
                 <a href={image.src} aria-label={`View the full-size ${name} screenshot`}>
                   <img src={image.src} srcSet={image.small ? `${image.small} 720w, ${image.src} 1440w` : undefined}
                     sizes="(max-width: 760px) 92vw, (max-width: 1400px) 61vw, 830px" width={image.width} height={image.height}
@@ -62,7 +68,9 @@ function Projects() {
   )
 }
 
-export default function App({ articles }: { articles: ArticleSummary[] }) {
+export default function App({ articles, youtubeSubscribers }: { articles: ArticleSummary[]; youtubeSubscribers?: number }) {
+  useEffect(observeScrollReveals, [])
+
   return (
     <>
       <Header home />
@@ -80,13 +88,13 @@ export default function App({ articles }: { articles: ArticleSummary[] }) {
             </div>
           </div>
           <ParticleArtwork />
-          <div className="hero-footer"><SocialLinks particleHover /></div>
+          <div className="hero-footer" data-reveal><SocialLinks particleHover /></div>
         </section>
 
         <Section id="about" title="About">
           <div className="about-layout">
             <ParticleSculpture kind="about" />
-            <div className="about-copy">
+            <div className="about-copy" data-reveal>
               <p className="body-copy">{profile.about}</p>
               <div className="side-note">
                 <h3>Interests</h3>
@@ -102,7 +110,7 @@ export default function App({ articles }: { articles: ArticleSummary[] }) {
           <div className="experience-layout">
             <div>
               <ExperienceList />
-              <aside className="experience-achievements" aria-labelledby="achievements-title">
+              <aside className="experience-achievements" aria-labelledby="achievements-title" data-reveal>
                 <h3 id="achievements-title">Achievements</h3>
                 <AchievementsList />
               </aside>
@@ -112,21 +120,16 @@ export default function App({ articles }: { articles: ArticleSummary[] }) {
         </Section>
 
         <Section id="open-source" title="Open source & YouTube">
-          <p className="body-copy">I share my projects on GitHub and make programming videos on YouTube.</p>
-          <dl className="statistics">
-            {statistics.map(({ label, value, href }) => (
-              <div key={label}>
-                <dt>{href ? <a href={href} className="text-link">{label}</a> : label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="small-note">Previously recorded figures</p>
+          <p className="body-copy" data-reveal>I share my projects on GitHub and make programming videos on YouTube.</p>
+          <Statistics youtubeSubscribers={youtubeSubscribers} />
+          <p className="small-note" data-reveal>{youtubeSubscribers === undefined
+            ? 'The YouTube figure was previously recorded. GitHub counts refresh when available.'
+            : 'YouTube updates daily. GitHub counts refresh when available.'}</p>
         </Section>
 
         <Section id="writing" title="Writing">
           <div className="writing-layout">
-            <div>
+            <div data-reveal>
               <p className="body-copy">Technical writing on {writingTopics}.</p>
               {articles.length ? (
                 <ul className="article-index">
@@ -146,7 +149,7 @@ export default function App({ articles }: { articles: ArticleSummary[] }) {
 
         <Section id="contact" title="Contact">
           <div className="contact-layout">
-            <div>
+            <div data-reveal>
               <p className="body-copy">For professional opportunities, collaborations, sponsorships and business inquiries.</p>
               {emailHref && <a className="contact-email text-link" href={emailHref}>{profile.businessEmail}</a>}
               <SocialLinks />

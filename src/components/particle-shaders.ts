@@ -1,3 +1,5 @@
+import { ripple } from './particle-ripple'
+
 export const particleVertex = /* glsl */ `
   attribute vec3 aSymbolFrom;
   attribute vec3 aSymbolTo;
@@ -74,7 +76,7 @@ export const particleVertex = /* glsl */ `
     }
 
     float ripple = 0.0;
-    if (uPulse.z < 0.84) {
+    if (uPulse.z < ${ripple.duration}) {
       vec2 source = uCenter + uPulse.xy*uRadius;
       vec2 offset = pixel - source;
       float d = length(offset);
@@ -83,13 +85,13 @@ export const particleVertex = /* glsl */ `
         ripple = (1.0 - smoothstep(0.0, width*2.0, d)) * 0.72;
       } else {
         float angle = atan(offset.y, offset.x + 0.001);
-        float waveDistance = (uPulse.z + 0.012) * uRadius * 3.05;
+        float waveDistance = (uPulse.z + 0.012) * uRadius * ${ripple.speed};
         float wobble = width * 0.13 * sin(angle*5.0 - uPulse.z*15.0) * smoothstep(0.0, 0.12, uPulse.z);
         float phase = (d - waveDistance - wobble) / width;
         float front = 1.0 - smoothstep(0.16, 1.0, abs(phase));
         float echo = 0.32 * smoothstep(0.09, 0.18, uPulse.z)
           * (1.0 - smoothstep(0.08, 0.76, abs(phase + 1.4)));
-        float decay = 1.0 - smoothstep(0.26, 0.84, uPulse.z);
+        float decay = 1.0 - smoothstep(0.26, ${ripple.duration}, uPulse.z);
         ripple = (front + echo) * decay;
         vec2 radial = offset / max(d, 7.0);
         vec2 tangent = vec2(-radial.y, radial.x);
@@ -116,8 +118,8 @@ export const particleFragment = /* glsl */ `
     float distance = length(gl_PointCoord-0.5);
     float coverage = 1.0-smoothstep(0.23,0.51,distance);
     if (coverage <= 0.0 || vOpacity <= 0.001) discard;
-    vec3 silver = vec3(0.88);
-    vec3 crimson = vec3(0.74,0.18,0.24);
+    vec3 silver = vec3(${ripple.silver});
+    vec3 crimson = vec3(${ripple.crimson.join(',')});
     gl_FragColor = vec4(mix(silver,crimson,vHeat), coverage*vOpacity);
   }
 `

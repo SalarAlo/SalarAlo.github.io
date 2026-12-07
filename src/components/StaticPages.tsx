@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { AchievementsList, ExperienceList } from '../App'
 import { formatDate, type Article } from '../content/articles'
-import { emailHref, fullName, profile, projects } from '../content/site'
+import { emailHref, fullName, profile, projects, resumeSkills } from '../content/site'
 import { Footer, Header } from './Layout'
 
 function StaticPage({ children }: { children: ReactNode }) {
@@ -14,7 +14,7 @@ export function Resume() {
       <p className="small-note">Resume</p>
       <h1>{fullName}</h1>
       <p className="body-copy">{profile.location}{emailHref && <> · <a className="text-link" href={emailHref}>{profile.businessEmail}</a></>}</p>
-      <section className="resume-section"><h2>Experience & education</h2><ExperienceList /></section>
+      <section className="resume-section"><h2>Experience & education</h2><ExperienceList detailed /></section>
       <section className="resume-section"><h2>Selected projects</h2>
         <ul className="achievement-list">{projects.map(project => (
           <li key={project.name}>
@@ -24,6 +24,12 @@ export function Resume() {
         ))}</ul>
       </section>
       <section className="resume-section"><h2>Achievements</h2><AchievementsList /></section>
+      <section className="resume-section">
+        <h2>Technical skills</h2>
+        <dl className="resume-skills">
+          {resumeSkills.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+      </section>
     </StaticPage>
   )
 }

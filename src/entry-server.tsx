@@ -5,11 +5,12 @@ import { articlePath, type Article, type ArticleSummary } from './content/articl
 import { fullName, profile } from './content/site'
 
 export { articlePath }
+export { youtubeHandle } from './content/site'
 export const origin = profile.url
 
 const defaultDescription = `${fullName} is a software developer working with C++, systems programming, computer graphics and artificial intelligence.`
 
-export function pageMarkup(pathname: string, articles: ArticleSummary[], article?: Article) {
+export function pageMarkup(pathname: string, articles: ArticleSummary[], article?: Article, youtubeSubscribers?: number) {
   const isHome = pathname === '/'
   const isResume = pathname === '/resume/'
   const isMissing = !isHome && !isResume && !article
@@ -34,7 +35,7 @@ export function pageMarkup(pathname: string, articles: ArticleSummary[], article
       {article && <meta property="article:published_time" content={article.date} />}
     </>,
   )
-  const body = isHome ? renderToString(<App articles={articles} />) : renderToStaticMarkup(
+  const body = isHome ? renderToString(<App articles={articles} youtubeSubscribers={youtubeSubscribers} />) : renderToStaticMarkup(
     article ? <ArticlePage article={article} /> : isResume ? <Resume /> : <NotFound />,
   )
   return { head, body, isMissing }
