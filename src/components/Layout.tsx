@@ -4,8 +4,8 @@ import { fullName, resumeHref, socialLinks } from '../content/site'
 import { socialSymbols } from './particle-symbols'
 
 const navigation = [
-  ['About', 'about', 'about'],
   ['Projects', 'projects', 'projects'],
+  ['About', 'about', 'about'],
   ['Experience', 'experience', 'experience'],
   ['Writing', 'writing', 'writing'],
 ]
@@ -52,9 +52,9 @@ export function Footer({ home = false }: { home?: boolean }) {
   )
 }
 
-export function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Section({ id, title, split = false, children }: { id: string; title: string; split?: boolean; children: ReactNode }) {
   return (
-    <section className="section frame" id={id} aria-labelledby={`${id}-title`}>
+    <section className={`section frame${split ? ' section-split' : ''}`} id={id} aria-labelledby={`${id}-title`}>
       <h2 className="section-title" id={`${id}-title`} data-reveal>{title}</h2>
       {children}
     </section>

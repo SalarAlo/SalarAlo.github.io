@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { projectRipple, ripple } from './particle-ripple'
+import { addRipple, expireRipples, projectRipples, ripple, type RipplePulse } from './particle-ripple'
 import { sculptureModels, type SculptureKind, type SculptureModel } from './sculpture-models'
 
 const view = { width: 320, height: 240, margin: 15, dot: 1.07 }
@@ -126,7 +126,7 @@ function drawPoint(frame: ImageData, x: number, y: number, radius: number, alpha
   }
 }
 
-export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
+export default function ParticleSculpture({ kind, reveal = true }: { kind: SculptureKind; reveal?: boolean }) {
   const frame = frames[kind]
   const model = sculptureModels[kind]
   const figure = useRef<HTMLElement>(null)
@@ -144,15 +144,14 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
     let inView = false
     let context: CanvasRenderingContext2D | null = null
     let pixels: ImageData | null = null
-    let pulse = { x: 0, y: 0, start: -Infinity }
+    const pulses: RipplePulse[] = []
     const cursor = { x: 0, y: 0, inside: false, strength: 0 }
 
     function draw(time: number) {
       if (!context || !pixels) return
       const reduced = motion.matches
-      const age = Math.max(0, (time - pulse.start) / 1000)
-      const pulsing = age < (reduced ? ripple.reducedDuration : ripple.duration)
-      if (reduced && !pulsing) {
+      expireRipples(pulses, time, reduced)
+      if (reduced && !pulses.length) {
         leave(draw)
         delete element.dataset.animated
         return
@@ -174,7 +173,7 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
         const alpha = shades[shade]
         drawPoint(frameData, x * scaleX, y * scaleY, radius, alpha, heat * (0.55 + 0.45 * alpha / 0.86))
       }
-      const plot = pulsing ? projectRipple(paint, pulse.x, pulse.y, frame.rippleRadius, age, reduced) : paint
+      const plot = projectRipples(paint, pulses, frame.rippleRadius, time, reduced)
       project(model, phase, (x, y, shade) => {
         const px = x * frame.scale + frame.centerX
         const py = y * frame.scale + frame.centerY
@@ -220,12 +219,13 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
       if (document.hidden || !prepareCanvas()) return
       const bounds = element.getBoundingClientRect()
       if (!bounds.width || !bounds.height) return
-      pulse = {
+      const now = performance.now()
+      if (!addRipple(pulses, {
         x: event.detail ? (event.clientX - bounds.left) * view.width / bounds.width : view.width / 2,
         y: event.detail ? (event.clientY - bounds.top) * view.height / bounds.height : view.height / 2,
-        start: performance.now(),
-      }
-      draw(pulse.start)
+        startedAt: now,
+      }, motion.matches)) return
+      if (pulses.length === 1) draw(now)
       if (inView) enter(draw)
     }
 
@@ -243,12 +243,14 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
     }
 
     function sync() {
-      if (!inView || document.hidden || motion.matches) {
+      const reduced = motion.matches
+      expireRipples(pulses, performance.now(), reduced)
+      if (!inView || document.hidden || (reduced && !pulses.length)) {
         leave(draw)
         previous = 0
         cursor.inside = false
         cursor.strength = 0
-        if (motion.matches) delete element.dataset.animated
+        if (reduced) delete element.dataset.animated
       } else if (prepareCanvas()) {
         enter(draw)
       }
@@ -283,7 +285,7 @@ export default function ParticleSculpture({ kind }: { kind: SculptureKind }) {
   }, [frame, model])
 
   return (
-    <figure className={`sculpture sculpture-${kind}`} data-sculpture={kind} data-reveal ref={figure}>
+    <figure className={`sculpture sculpture-${kind}`} data-sculpture={kind} data-reveal={reveal || undefined} ref={figure}>
       <svg viewBox={`0 0 ${view.width} ${view.height}`} width={view.width} height={view.height} focusable="false" aria-hidden="true"
         fill="none" stroke={`rgb(${silver}, ${silver}, ${silver})`} strokeWidth={view.dot * 2} strokeLinecap="round">
         {frame.fallback.map((path, index) => path && <path key={index} d={path} opacity={shades[index]} />)}

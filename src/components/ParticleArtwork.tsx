@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isParticleSymbol, type ParticleSymbol } from './particle-symbols'
-import { ripple } from './particle-ripple'
+import { addRipple, type RipplePulse } from './particle-ripple'
 
 const Scene = lazy(() => import('./ParticleScene'))
 
@@ -11,7 +11,7 @@ function hoveredSymbol(target: EventTarget | null): ParticleSymbol | null {
 
 export interface ArtworkInput {
   pointer: { x: number; y: number; allowed: boolean }
-  impulse: { x: number; y: number; time: number }
+  pulses: RipplePulse[]
   symbol: ParticleSymbol | null
   hit: { x: number; y: number; radius: number }
   redraw: () => void
@@ -19,7 +19,7 @@ export interface ArtworkInput {
 
 function hitsArtwork(input: ArtworkInput, x: number, y: number) {
   const hit = input.hit
-  return Math.hypot(x - hit.x, y - hit.y) <= hit.radius
+  return Math.hypot(x - hit.x, y - hit.y) <= hit.radius * 1.08
 }
 
 class SceneBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
@@ -44,10 +44,9 @@ export default function ParticleArtwork() {
   const [live, setLive] = useState(false)
   const [visible, setVisible] = useState(false)
   const [reduced, setReduced] = useState(true)
-  const clearPulse = useRef<number | undefined>(undefined)
   const input = useRef<ArtworkInput>({
     pointer: { x: 0, y: 0, allowed: false },
-    impulse: { x: 0, y: 0, time: -Infinity },
+    pulses: [],
     symbol: null,
     hit: { x: 0, y: 0, radius: 0 },
     redraw: () => {},
@@ -55,12 +54,13 @@ export default function ParticleArtwork() {
 
   const activate = useCallback((x?: number, y?: number) => {
     const controls = input.current
-    controls.impulse = { x: x ?? controls.hit.x, y: y ?? controls.hit.y, time: performance.now() }
-    controls.redraw()
-    if (reduced) {
-      window.clearTimeout(clearPulse.current)
-      clearPulse.current = window.setTimeout(controls.redraw, ripple.reducedDuration * 1000 + 10)
-    }
+    const hit = controls.hit
+    if (!hit.radius) return
+    if (addRipple(controls.pulses, {
+      x: ((x ?? hit.x) - hit.x) / hit.radius,
+      y: ((y ?? hit.y) - hit.y) / hit.radius,
+      startedAt: performance.now(),
+    }, reduced)) controls.redraw()
   }, [reduced])
 
   useEffect(() => {
@@ -81,7 +81,6 @@ export default function ParticleArtwork() {
 
     return () => {
       observer.disconnect()
-      window.clearTimeout(clearPulse.current)
       motion.removeEventListener('change', updateMotion)
       document.removeEventListener('visibilitychange', syncVisibility)
     }

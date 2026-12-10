@@ -7,9 +7,10 @@ interface Profile {
   lastName: string
   url: string
   location: string
-  roles: string[]
+  role: string
   introduction: string
   about: string
+  aboutContext: string
   interests: string[]
   businessEmail: string | null
   resumeUrl: string | null
@@ -21,10 +22,11 @@ export const profile: Profile = {
   lastName: 'Alo',
   url: 'https://salaralo.com',
   location: 'Koblenz, Germany',
-  roles: ['Software Developer', 'Computer Science Student', 'Content Creator'],
-  introduction: 'Software developer working primarily with C++, systems programming, computer graphics and artificial intelligence. Currently working in Generative AI at Debeka and studying computer science through the early-study program at the University of Koblenz.',
-  about: 'I work in Generative AI at Debeka and study computer science at the University of Koblenz through its early-study program. My open-source projects span game engine development, operating systems, language interpreters and neural networks.',
-  interests: ['Programming', 'Piano', 'Volleyball', 'Mathematics'],
+  role: 'Software developer',
+  introduction: 'I build systems and graphics software in C++. At\u00a0Debeka, I work in generative AI.',
+  about: 'I study computer science alongside secondary school.',
+  aboutContext: 'I’m based in Koblenz, Germany, and attend the University of Koblenz’s early-study program.',
+  interests: ['Programming', 'Piano', 'Boxing', 'Mathematics'],
   businessEmail: 'contact.salaralo@gmail.com',
   resumeUrl: null,
   social: {

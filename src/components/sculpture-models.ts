@@ -52,42 +52,6 @@ function grid(surface: Surface, columns: number, rows: number) {
   return points
 }
 
-function bust() {
-  // Cross sections follow the shoulders, neck, jaw, and crown of a faceless bust.
-  const sections = [
-    [-0.95, 0.81, 0.36, 0.00], [-0.81, 0.85, 0.39, 0.00], [-0.65, 0.70, 0.34, -0.02],
-    [-0.47, 0.39, 0.25, -0.05], [-0.34, 0.23, 0.20, -0.055], [-0.21, 0.24, 0.23, -0.025],
-    [-0.07, 0.34, 0.29, 0.02], [0.09, 0.40, 0.32, 0.02], [0.29, 0.44, 0.36, 0],
-    [0.51, 0.42, 0.35, -0.04], [0.71, 0.34, 0.29, -0.055], [0.84, 0.21, 0.19, -0.06],
-    [0.90, 0.035, 0.032, -0.06],
-  ]
-  const points: Sample[] = []
-  let row = 0
-
-  for (let index = 1; index < sections.length; index++) {
-    const [y0, w0, d0, z0] = sections[index - 1]
-    const [y1, w1, d1, z1] = sections[index]
-    const surface: Surface = (t, angle) => {
-      const width = w0 + (w1 - w0) * t
-      const depth = d0 + (d1 - d0) * t
-      const y = y0 + (y1 - y0) * t
-      const x = width * Math.cos(angle)
-      const nose = 0.044 * Math.exp(-((y - 0.24) ** 2 / 0.02 + x ** 2 / 0.009)) * Math.max(0, Math.sin(angle))
-      return [x, y, z0 + (z1 - z0) * t + depth * Math.sin(angle) + nose]
-    }
-    const rings = Math.max(1, Math.round(Math.hypot(y1 - y0, w1 - w0, d1 - d0) / 0.06))
-    for (let ring = 0; ring < rings; ring++, row++) {
-      const t = (ring + 0.5) / rings
-      const perimeter = tau * Math.hypot(w0 + (w1 - w0) * t, d0 + (d1 - d0) * t) / Math.SQRT2
-      const count = Math.max(4, Math.round(perimeter / 0.07))
-      for (let col = 0; col < count; col++) {
-        points.push(surfacePoint(surface, t, tau * (col + 0.5 * (row % 2)) / count))
-      }
-    }
-  }
-  return points
-}
-
 function box(center: Vector, size: Vector, spacing: number): Sample[] {
   const points: Sample[] = []
   for (const axis of [0, 1, 2]) {
@@ -110,6 +74,34 @@ function box(center: Vector, size: Vector, spacing: number): Sample[] {
     }
   }
   return points
+}
+
+function pianoKeys() {
+  const spacing = 0.34
+  const blackCenters = [-3, -2, 0, 1, 2].map(step => step * spacing)
+  const whiteKeys = Array.from({ length: 8 }, (_, index) => {
+    const x = (index - 3.5) * spacing
+    const top = grid((u, v) => {
+      const bevel = Math.max(0, (v - 0.87) / 0.13) ** 2
+      return [x + (0.5 - u) * (0.275 - 0.025 * bevel), 0.032 - 0.03 * bevel, -0.56 + 1.31 * v]
+    }, 4, 21).filter(({ position: [x, , z] }) =>
+      z > 0.11 || blackCenters.every(center => Math.abs(x - center) >= 0.108))
+    const fascia = grid((u, v) => [x + (u - 0.5) * 0.25, -0.11 + 0.112 * v, 0.75], 4, 3)
+      .map(sample => ({ ...sample, tone: 0.8 }))
+    return [...top, ...fascia]
+  }).flat()
+  const blackKeys = blackCenters.flatMap(x => {
+    const top = grid((u, v) =>
+      [x + (0.5 - u) * (0.182 - 0.025 * v), 0.183 - 0.035 * v ** 5, -0.56 + 0.657 * v], 4, 12)
+      .map(sample => ({ ...sample, tone: 0.49 }))
+    const fascia = grid((u, v) => [x + (u - 0.5) * 0.157, 0.024 + 0.124 * v, 0.097], 4, 3)
+      .map(sample => ({ ...sample, tone: 0.82 }))
+    return [...top, ...fascia]
+  })
+  const base = box([0, -0.165, 0.09], [2.78, 0.11, 1.34], 0.071)
+    .filter(({ normal: [, ny, nz] }) => ny === 0 && nz >= 0)
+    .map(sample => ({ ...sample, tone: 0.46 }))
+  return [...whiteKeys, ...blackKeys, ...base]
 }
 
 function architecture() {
@@ -433,7 +425,7 @@ export function sculptureTarget(kind: keyof typeof sculptureTargets, count: numb
 }
 
 export const sculptureModels = {
-  about: { points: bust(), yaw: 0.42, pitch: 0.06, swing: 0.24, period: 17 },
+  about: { points: pianoKeys(), yaw: 0.38, pitch: 0.93, swing: 0.085, period: 25, shell: true },
   origo: { points: architecture(), yaw: 0.73, pitch: 0.53, swing: 0.14, period: 18, shell: true },
   tunaos: { points: kernel(), yaw: 0.42, pitch: 0.24, swing: 0.17, period: 19, shell: true },
   noct: { points: syntax(), yaw: -0.18, pitch: 0.18, swing: 0.17, period: 19, shell: true },

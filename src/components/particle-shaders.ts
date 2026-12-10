@@ -14,7 +14,8 @@ export const particleVertex = /* glsl */ `
   uniform vec2 uCenter;
   uniform vec2 uPointer;
   uniform float uHover;
-  uniform vec3 uPulse;
+  uniform int uPulseCount;
+  uniform vec3 uPulses[${ripple.maxActive}];
   uniform float uMotion;
   uniform float uMorph;
   uniform float uTargetBlend;
@@ -75,38 +76,46 @@ export const particleVertex = /* glsl */ `
       pixel += (away*13.0 + vec2(-away.y, away.x)*8.0) * strength;
     }
 
-    float ripple = 0.0;
-    if (uPulse.z < ${ripple.duration}) {
-      vec2 source = uCenter + uPulse.xy*uRadius;
+    float heat = 0.0;
+    vec2 totalMovement = vec2(0.0);
+    float width = clamp(uRadius*0.21, 12.0, 47.0);
+    for (int i = 0; i < ${ripple.maxActive}; i++) {
+      if (i >= uPulseCount) break;
+      vec3 pulse = uPulses[i];
+      vec2 source = uCenter + pulse.xy*uRadius;
       vec2 offset = pixel - source;
       float d = length(offset);
-      float width = clamp(uRadius*0.21, 12.0, 47.0);
       if (uMotion < 0.5) {
-        ripple = (1.0 - smoothstep(0.0, width*2.0, d)) * 0.72;
+        heat = max(heat, (1.0 - smoothstep(0.0, width*2.0, d)) * 0.72);
       } else {
+        float waveDistance = (pulse.z + 0.012) * uRadius * ${ripple.speed};
+        float wobbleAmplitude = width * 0.13 * smoothstep(0.0, 0.12, pulse.z);
+        if (d > waveDistance + width + wobbleAmplitude || d < waveDistance - width*2.16 - wobbleAmplitude) continue;
         float angle = atan(offset.y, offset.x + 0.001);
-        float waveDistance = (uPulse.z + 0.012) * uRadius * ${ripple.speed};
-        float wobble = width * 0.13 * sin(angle*5.0 - uPulse.z*15.0) * smoothstep(0.0, 0.12, uPulse.z);
+        float wobble = wobbleAmplitude * sin(angle*5.0 - pulse.z*15.0);
         float phase = (d - waveDistance - wobble) / width;
         float front = 1.0 - smoothstep(0.16, 1.0, abs(phase));
-        float echo = 0.32 * smoothstep(0.09, 0.18, uPulse.z)
+        float echo = 0.32 * smoothstep(0.09, 0.18, pulse.z)
           * (1.0 - smoothstep(0.08, 0.76, abs(phase + 1.4)));
-        float decay = 1.0 - smoothstep(0.26, ${ripple.duration}, uPulse.z);
-        ripple = (front + echo) * decay;
+        float decay = 1.0 - smoothstep(0.26, ${ripple.duration}, pulse.z);
+        float waveHeat = (front + echo) * decay;
         vec2 radial = offset / max(d, 7.0);
         vec2 tangent = vec2(-radial.y, radial.x);
         vec2 movement = radial * (front - echo) * min(13.0, uRadius*0.105)
-          + tangent * ripple * sin(angle*4.0 + uPulse.z*12.0) * 3.4;
-        pixel = withinCanvas(pixel, movement * decay);
+          + tangent * waveHeat * sin(angle*4.0 + pulse.z*12.0) * 3.4;
+        totalMovement += movement * decay;
+        heat = max(heat, waveHeat);
       }
     }
+    float maxTravel = ${ripple.maxTravel.toFixed(1)};
+    pixel = withinCanvas(pixel, totalMovement * (maxTravel / max(maxTravel, length(totalMovement))));
 
     projected.xy = (pixel / uViewport - 0.5) * vec2(2.0,-2.0) * projected.w;
     gl_Position = projected;
     gl_PointSize = uDpr * mix(uPointSize, 1.74 + iconDepth*0.16, uMorph);
     float visibility = mix(1.0, smoothstep(0.21, 0.79, uMorph)*0.87, aSymbolFiller);
     vOpacity = uOpacity * mix(mix(0.24,0.9,facing), 0.84 + 0.11*iconDepth, uMorph) * visibility;
-    vHeat = ripple * (0.55 + 0.45 * facing) * (1.0-uMorph);
+    vHeat = heat * (0.55 + 0.45 * facing) * (1.0-uMorph);
   }
 `
 

@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { MathUtils, Vector2, Vector3, type BufferAttribute, type Points, type ShaderMaterial } from 'three'
 import { particleGeometry } from './particle-geometry'
-import { ripple } from './particle-ripple'
+import { expireRipples, ripple } from './particle-ripple'
 import { particleFragment, particleVertex } from './particle-shaders'
 import { symbols, type ParticleSymbol } from './particle-symbols'
 import { matchSymbol, sampleSymbol, symbolDepths } from './particle-targets'
@@ -37,7 +37,7 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
   const points = useRef<Points>(null!)
   const material = useRef<ShaderMaterial>(null!)
   const invalidate = useThree(state => state.invalidate)
-  const lastImpulse = useRef(-Infinity)
+  const pulseExpiry = useRef<number | undefined>(undefined)
   const shape = useRef({ key: null as ParticleSymbol | null, rotation: 0 })
   const initialUniforms = useMemo(() => ({
     uTime: { value: 0 },
@@ -49,7 +49,8 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     uCenter: { value: new Vector2() },
     uPointer: { value: new Vector2() },
     uHover: { value: 0 },
-    uPulse: { value: new Vector3(0, 0, 3) },
+    uPulseCount: { value: 0 },
+    uPulses: { value: Array.from({ length: ripple.maxActive }, () => new Vector3()) },
     uMotion: { value: 0 },
     uMorph: { value: 0 },
     uTargetBlend: { value: 1 },
@@ -64,7 +65,10 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     return () => { controls.redraw = () => {} }
   }, [input, invalidate])
 
-  useEffect(() => invalidate(), [reduced, invalidate])
+  useEffect(() => {
+    invalidate()
+    return () => window.clearTimeout(pulseExpiry.current)
+  }, [reduced, invalidate])
 
   useEffect(() => {
     if (reduced || !matchMedia('(any-hover: hover)').matches) return
@@ -144,7 +148,7 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
     object.scale.setScalar(radius / pixelsPerUnit)
     controls.hit.x = x
     controls.hit.y = y
-    controls.hit.radius = visibleRadius * 1.08
+    controls.hit.radius = visibleRadius
 
     uniforms.uRadius.value = visibleRadius
     uniforms.uOpacity.value = MathUtils.lerp(1, 0.94, morph.value)
@@ -158,17 +162,26 @@ function Particles({ input, reduced, sphereCount, symbolCount }: SimulationProps
 
     const pointer = controls.pointer
     const hover = !reduced && pointer.allowed
-      && Math.hypot(pointer.x - x, pointer.y - y) < controls.hit.radius
+      && Math.hypot(pointer.x - x, pointer.y - y) < visibleRadius * 1.08
     if (hover) uniforms.uPointer.value.set(pointer.x, pointer.y)
     uniforms.uHover.value = hover ? 1 : reduced ? 0 : MathUtils.damp(uniforms.uHover.value, 0, 14, dt)
 
-    const impulse = controls.impulse
-    if (impulse.time !== lastImpulse.current) {
-      lastImpulse.current = impulse.time
-      uniforms.uPulse.value.setX((impulse.x - x) / visibleRadius).setY((impulse.y - y) / visibleRadius)
+    const pulses = controls.pulses
+    expireRipples(pulses, now, reduced)
+    uniforms.uPulseCount.value = pulses.length
+    for (let index = 0; index < pulses.length; index++) {
+      const { x, y, startedAt } = pulses[index]
+      uniforms.uPulses.value[index].set(x, y, (now - startedAt) / 1000)
     }
-    const pulseAge = (now - impulse.time) / 1000
-    uniforms.uPulse.value.z = pulseAge < (reduced ? ripple.reducedDuration : ripple.duration) ? pulseAge : 3
+
+    if (reduced) {
+      window.clearTimeout(pulseExpiry.current)
+      // The demand loop redraws when the earliest color pulse expires.
+      if (pulses.length) {
+        const delay = pulses[0].startedAt + ripple.reducedDuration * 1000 - now
+        pulseExpiry.current = window.setTimeout(invalidate, delay + 1)
+      }
+    }
   })
 
   return (
